@@ -40,6 +40,8 @@ export class Candidate {
     this.hover = hover;
 
     this.shape = scene.add.circle(x, y, radius, color);
+    // Тонкая светлая обводка отделяет круги от фона.
+    this.shape.setStrokeStyle(2, 0xffffff, 0.16);
     this.shape.setInteractive({ useHandCursor: true });
     this.shape.on('pointerdown', () => onClick(this));
     this.shape.on('pointerover', () => this.setHovered(true));
@@ -72,6 +74,7 @@ export class Candidate {
     this.resolved = true;
     this.scene.tweens.killTweensOf(this.shape);
     this.shape.setScale(1);
+    this.shape.setAlpha(1);
     this.shape.setFillStyle(color);
 
     this.scene.time.delayedCall(durationMs, () => {
@@ -85,6 +88,7 @@ export class Candidate {
   private setHovered(hovered: boolean): void {
     if (this.resolved || this.hovered === hovered) return;
     this.hovered = hovered;
+    this.shape.setStrokeStyle(2, 0xffffff, hovered ? 0.45 : 0.16);
 
     this.scene.tweens.add({
       targets: this.shape,

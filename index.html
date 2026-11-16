@@ -3,12 +3,23 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#111827" />
-    <title>Game Dev Starter</title>
+    <meta name="theme-color" content="#020617" />
+    <meta
+      name="description"
+      content="Найди оттенок — мини-игра на внимательность к цвету: 10 уровней, фаза 2 и три попытки."
+    />
+    <title>Найди оттенок</title>
   </head>
   <body>
-    <main id="app">
-      <div id="game"></div>
+    <main id="app" class="relative flex h-full w-full flex-col items-center justify-center gap-4 p-4">
+      <div class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+        <div class="absolute -left-32 -top-24 size-96 rounded-full bg-indigo-500/25 blur-3xl"></div>
+        <div class="absolute -bottom-32 -right-24 size-[28rem] rounded-full bg-sky-500/20 blur-3xl"></div>
+      </div>
+
+      <div class="relative flex w-full max-w-[960px] flex-1 items-center justify-center">
+        <div id="game" class="w-full"></div>
+      </div>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

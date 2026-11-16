@@ -5,7 +5,17 @@
  * аудиофайлы и дополнительные зависимости. Фоновой музыки нет.
  */
 
-export type SfxName = 'hover' | 'correct' | 'wrong' | 'phase' | 'start' | 'win' | 'lose';
+export type SfxName =
+  | 'hover'
+  | 'click'
+  | 'pause'
+  | 'resume'
+  | 'correct'
+  | 'wrong'
+  | 'phase'
+  | 'start'
+  | 'win'
+  | 'lose';
 
 export interface SfxConfig {
   /** Форма волны: 'sine' — мягко, 'triangle' — звонко, 'sawtooth' — резко. */

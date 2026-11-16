@@ -1,6 +1,9 @@
+import { gsap } from 'gsap';
 import Phaser from 'phaser';
 import type { GameConfig } from './config';
 import { getGameAudio, type GameAudio } from './utils/audio';
+import { PrimaryButton } from './ui/PrimaryButton';
+import { addBackdrop, addFloatingOrbs, addPanel } from './ui/visuals';
 
 export class MenuScene extends Phaser.Scene {
   private readonly gameConfig: GameConfig;
@@ -16,62 +19,70 @@ export class MenuScene extends Phaser.Scene {
     this.starting = false;
     this.audio = getGameAudio(this.gameConfig.audio);
 
-    const { width } = this.scale;
-    const { fontFamily, startScreen } = this.gameConfig;
+    const { width, height } = this.scale;
+    const { fontFamily, startScreen, theme, iconFontFamily } = this.gameConfig;
 
-    this.add
+    addBackdrop(this, width, height, {
+      top: theme.backgroundTop,
+      bottom: theme.backgroundBottom,
+      glow: theme.glow,
+    });
+    addFloatingOrbs(this, width, height, theme.accentGlow);
+
+    const title = this.add
       .text(width / 2, startScreen.titleY, startScreen.title, {
         fontFamily,
         fontSize: startScreen.titleFontSize,
         color: startScreen.titleColor,
         fontStyle: 'bold',
       })
-      .setOrigin(0.5);
+      .setOrigin(0.5)
+      .setDepth(2);
+    title.setShadow(0, 8, '#312e81', 24, true, true);
 
-    this.add
+    const subtitle = this.add
       .text(width / 2, startScreen.subtitleY, startScreen.subtitle, {
         fontFamily,
         fontSize: startScreen.subtitleFontSize,
         color: startScreen.subtitleColor,
       })
-      .setOrigin(0.5);
+      .setOrigin(0.5)
+      .setDepth(2);
 
-    this.add
+    const rulesPanel = addPanel(this, width / 2, startScreen.rulesY, 640, 168, {
+      color: theme.panel,
+      alpha: theme.panelAlpha,
+      radius: theme.panelRadius,
+      strokeColor: theme.panelStroke,
+      strokeAlpha: theme.panelStrokeAlpha,
+    }).setDepth(1);
+
+    const rules = this.add
       .text(width / 2, startScreen.rulesY, startScreen.rules, {
         fontFamily,
         fontSize: startScreen.rulesFontSize,
         color: startScreen.rulesColor,
         align: 'center',
-        lineSpacing: 10,
-      })
-      .setOrigin(0.5);
-
-    const button = this.add
-      .text(width / 2, startScreen.buttonY, startScreen.buttonText, {
-        fontFamily,
-        fontSize: startScreen.buttonFontSize,
-        color: startScreen.buttonColor,
-        backgroundColor: startScreen.buttonBackground,
-        padding: startScreen.buttonPadding,
+        lineSpacing: 12,
       })
       .setOrigin(0.5)
-      .setInteractive({ useHandCursor: true });
+      .setDepth(2);
 
-    button.on('pointerover', () => {
-      button.setBackgroundColor(startScreen.buttonHoverBackground);
-      this.audio.play('hover');
-    });
-    button.on('pointerout', () => button.setBackgroundColor(startScreen.buttonBackground));
-    button.on('pointerdown', () => this.startGame());
-
-    this.input.keyboard?.on('keydown-ENTER', () => this.startGame());
-    this.input.keyboard?.on('keydown-SPACE', () => this.startGame());
-    this.input.keyboard?.on('keydown-M', () => this.audio.toggleMute());
-
-    // Браузеры разрешают звук только после действия пользователя,
-    // поэтому синтезатор разблокируется на первом клике/нажатии.
-    this.input.once('pointerdown', () => this.startAudio());
-    this.input.keyboard?.once('keydown', () => this.startAudio());
+    const button = new PrimaryButton(this, width / 2, startScreen.buttonY, {
+      label: startScreen.buttonText,
+      fontFamily,
+      fontSize: startScreen.buttonFontSize,
+      width: startScreen.buttonWidth,
+      height: startScreen.buttonHeight,
+      radius: startScreen.buttonRadius,
+      color: startScreen.buttonBackground,
+      hoverColor: startScreen.buttonHoverBackground,
+      textColor: startScreen.buttonColor,
+      icon: 'play_arrow',
+      iconFontFamily,
+      audio: this.audio,
+      onClick: () => this.startGame(),
+    }).setDepth(3);
 
     this.add
       .text(width / 2, startScreen.hintY, startScreen.hint, {
@@ -79,7 +90,36 @@ export class MenuScene extends Phaser.Scene {
         fontSize: startScreen.hintFontSize,
         color: startScreen.hintColor,
       })
-      .setOrigin(0.5);
+      .setOrigin(0.5)
+      .setDepth(2);
+
+    // Появление экрана каскадом: так интерфейс «оживает» без лишнего кода.
+    gsap.from([title, subtitle], {
+      y: 18,
+      alpha: 0,
+      duration: 0.6,
+      stagger: 0.08,
+      ease: 'power2.out',
+    });
+    gsap.from([rulesPanel, rules], {
+      alpha: 0,
+      duration: 0.55,
+      delay: 0.15,
+      ease: 'power2.out',
+    });
+    gsap.from(button, {
+      y: 18,
+      alpha: 0,
+      duration: 0.5,
+      delay: 0.3,
+      ease: 'power2.out',
+    });
+
+    this.input.keyboard?.on('keydown-ENTER', () => this.startGame());
+    this.input.keyboard?.on('keydown-SPACE', () => this.startGame());
+    this.input.keyboard?.on('keydown-M', () => this.audio.toggleMute());
+    this.input.once('pointerdown', () => this.startAudio());
+    this.input.keyboard?.once('keydown', () => this.startAudio());
   }
 
   private startAudio(): void {

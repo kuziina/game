@@ -1,49 +1,79 @@
+import { gsap } from 'gsap';
 import Phaser from 'phaser';
 import type { GameConfig } from '../config';
+import { getGameAudio } from '../utils/audio';
+import { PrimaryButton } from './PrimaryButton';
+import { addPanel } from './visuals';
 
 export class PauseMenu extends Phaser.GameObjects.Container {
-  private readonly panel: Phaser.GameObjects.Rectangle;
   private readonly titleText: Phaser.GameObjects.Text;
   private readonly hintText: Phaser.GameObjects.Text;
 
-  constructor(scene: Phaser.Scene, gameConfig: GameConfig) {
+  constructor(scene: Phaser.Scene, gameConfig: GameConfig, onMenu: () => void) {
     super(scene, 0, 0);
 
     const { width, height } = scene.scale;
-    const { fontFamily, overlay, pauseScreen } = gameConfig;
+    const { fontFamily, overlay, pauseScreen, theme, iconFontFamily } = gameConfig;
 
     this.add(
       scene.add.rectangle(width / 2, height / 2, width, height, overlay.color, overlay.alpha),
     );
 
-    this.panel = scene.add
-      .rectangle(
-        width / 2,
-        height / 2,
-        pauseScreen.panel.width,
-        pauseScreen.panel.height,
-        pauseScreen.panel.color,
-        pauseScreen.panel.alpha,
-      )
-      .setStrokeStyle(pauseScreen.panel.strokeWidth, pauseScreen.panel.strokeColor, 1);
+    const panel = addPanel(scene, width / 2, height / 2, pauseScreen.panel.width, pauseScreen.panel.height, {
+      color: pauseScreen.panel.color,
+      alpha: pauseScreen.panel.alpha,
+      radius: pauseScreen.panel.radius,
+      strokeColor: pauseScreen.panel.strokeColor,
+      strokeAlpha: 0.5,
+      strokeWidth: pauseScreen.panel.strokeWidth,
+    });
+
+    // Готовая иконка паузы из Material Icons.
+    const icon = scene.add
+      .text(width / 2, height / 2 - 120, 'pause', {
+        fontFamily: iconFontFamily,
+        fontSize: '48px',
+        color: theme.accentText,
+      })
+      .setOrigin(0.5);
 
     this.titleText = scene.add
-      .text(width / 2, height / 2 - 34, pauseScreen.title, {
+      .text(width / 2, height / 2 - 64, pauseScreen.title, {
         fontFamily,
         fontSize: pauseScreen.titleFontSize,
         color: pauseScreen.titleColor,
+        fontStyle: 'bold',
       })
       .setOrigin(0.5);
 
     this.hintText = scene.add
-      .text(width / 2, height / 2 + 46, pauseScreen.hint, {
+      .text(width / 2, height / 2 + 10, pauseScreen.hint, {
         fontFamily,
         fontSize: pauseScreen.hintFontSize,
         color: pauseScreen.hintColor,
+        align: 'center',
+        lineSpacing: 8,
       })
       .setOrigin(0.5);
 
-    this.add([this.panel, this.titleText, this.hintText]);
+    const audio = getGameAudio(gameConfig.audio);
+    const menuButton = new PrimaryButton(scene, width / 2, height / 2 + 100, {
+      label: 'В меню',
+      fontFamily,
+      fontSize: '18px',
+      width: 200,
+      height: 48,
+      radius: 24,
+      color: 0x1e293b,
+      hoverColor: 0x334155,
+      textColor: '#e2e8f0',
+      icon: 'home',
+      iconFontFamily,
+      audio,
+      onClick: onMenu,
+    });
+
+    this.add([panel, icon, this.titleText, this.hintText, menuButton]);
 
     this.setDepth(5);
     this.setVisible(false);
@@ -51,16 +81,9 @@ export class PauseMenu extends Phaser.GameObjects.Container {
   }
 
   show(): void {
-    this.panel.setAlpha(0);
-    this.titleText.setAlpha(0);
-    this.hintText.setAlpha(0);
     this.setVisible(true);
-    this.scene.tweens.add({
-      targets: [this.panel, this.titleText, this.hintText],
-      alpha: 1,
-      duration: 200,
-      ease: 'Sine.easeOut',
-    });
+    this.setAlpha(0);
+    gsap.to(this, { alpha: 1, duration: 0.18, ease: 'power2.out' });
   }
 
   hide(): void {
