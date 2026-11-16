@@ -5,7 +5,7 @@ import { Candidate } from './objects/Candidate';
 import { PauseMenu } from './ui/PauseMenu';
 import { ResultMenu } from './ui/ResultMenu';
 
-type GameState = 'playing' | 'paused' | 'won' | 'lost';
+type GameState = 'menu' | 'playing' | 'paused' | 'won' | 'lost';
 
 export class GameScene extends Phaser.Scene {
   private readonly gameConfig: GameConfig;
@@ -14,7 +14,7 @@ export class GameScene extends Phaser.Scene {
   private levelText!: Phaser.GameObjects.Text;
   private livesText!: Phaser.GameObjects.Text;
   private resultMenu!: ResultMenu;
-  private state: GameState = 'playing';
+  private state: GameState = 'menu';
   private inputLocked = false;
   private level = 1;
   private phase = 1;
