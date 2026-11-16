@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import type { GameConfig } from './config';
 import { randomHsl, hslToColor, shiftHsl } from './utils/color';
+import { getGameAudio, type GameAudio } from './utils/audio';
 import { Candidate } from './objects/Candidate';
 import { PauseMenu } from './ui/PauseMenu';
 import { ResultMenu } from './ui/ResultMenu';
@@ -24,6 +25,7 @@ export class GameScene extends Phaser.Scene {
   private phaseBarFill!: Phaser.GameObjects.Rectangle;
   private phaseTimerText!: Phaser.GameObjects.Text;
   private pauseMenu!: PauseMenu;
+  private audio!: GameAudio;
 
   constructor(gameConfig: GameConfig) {
     super('GameScene');
@@ -32,6 +34,8 @@ export class GameScene extends Phaser.Scene {
 
   create(): void {
     this.resetState();
+
+    this.audio = getGameAudio(this.gameConfig.audio);
 
     const { width, height } = this.scale;
     const { fontFamily, title, target, hint, levelText } = this.gameConfig;
@@ -97,6 +101,12 @@ export class GameScene extends Phaser.Scene {
 
 
     this.input.keyboard?.on('keydown-ESC', () => this.togglePause());
+    this.input.keyboard?.on('keydown-M', () => this.audio.toggleMute());
+
+    // Звук в браузере доступен только после действия пользователя:
+    // разблокируем синтезатор на первом клике или нажатии клавиши.
+    this.input.once('pointerdown', () => this.startAudio());
+    this.input.keyboard?.once('keydown', () => this.startAudio());
 
     this.generateLevel(this.level);
   }
@@ -180,6 +190,9 @@ export class GameScene extends Phaser.Scene {
         hover,
       );
 
+      // Тихий глухой отклик на наведение курсора.
+      candidate.shape.on('pointerover', () => this.audio.play('hover'));
+
       this.candidates.push(candidate);
     }
 
@@ -213,6 +226,7 @@ export class GameScene extends Phaser.Scene {
 
   private startPhase2(): void {
     this.phase = 2;
+    this.audio.play('phase');
     this.updatePhaseBar();
 
     this.generateLevel(this.level);
@@ -267,6 +281,7 @@ export class GameScene extends Phaser.Scene {
     const { feedback, totalLevels, resultScreen } = this.gameConfig;
 
     this.inputLocked = true;
+    this.audio.play('correct');
     candidate.playCorrect(feedback.correctTweenMs);
 
     this.time.delayedCall(feedback.correctTweenMs + feedback.correctDelayMs, () => {
@@ -290,6 +305,7 @@ export class GameScene extends Phaser.Scene {
   private handleWrong(candidate: Candidate): void {
     const { feedback, resultScreen } = this.gameConfig;
 
+    this.audio.play('wrong');
     candidate.playWrongFlash(feedback.wrongFlashColor, feedback.wrongFlashMs);
     this.cameras.main.shake(feedback.shakeMs, feedback.shakeIntensity);
 
@@ -326,12 +342,17 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
+  private startAudio(): void {
+    this.audio.unlock();
+  }
+
   private updateLivesText(): void {
     this.livesText.setText(`Попытки: ${'❤'.repeat(Math.max(0, this.lives))}`);
   }
 
   private finish(outcome: 'won' | 'lost', title: string, message: string, color: string): void {
     this.state = outcome;
+    this.audio.play(outcome === 'won' ? 'win' : 'lose');
     this.resultMenu.show(title, message, color);
   }
 }

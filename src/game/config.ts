@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { GameScene } from './GameScene';
 import { MenuScene } from './MenuScene';
+import type { AudioConfig } from './utils/audio';
 
 export interface GameConfig {
   // Геймплей
@@ -28,6 +29,9 @@ export interface GameConfig {
     shakeMs: number;
     shakeIntensity: number;
   };
+
+  // Звуковые эффекты
+  audio: AudioConfig;
 
   // Фазы
   phase2Trigger: 'level' | 'time';
@@ -132,6 +136,52 @@ export function createGame(parent: string): Phaser.Game {
       shakeIntensity: 0.008,
     },
 
+    // Звуковые эффекты (фоновой музыки нет)
+    audio: {
+      masterVolume: 0.9,
+      sfxVolume: 0.9,
+      sfx: {
+        // Наведение — тихий глухой сигнал: низкая синусоида без обертонов.
+        hover: { waveType: 'sine', volume: 0.05, durationMs: 90, noteGapMs: 0, notes: [300] },
+        // Попадание — восходящее арпеджио.
+        correct: {
+          waveType: 'triangle',
+          volume: 0.22,
+          durationMs: 140,
+          noteGapMs: 70,
+          notes: [784, 988, 1319],
+        },
+        // Промах — короткий нисходящий сигнал.
+        wrong: { waveType: 'sawtooth', volume: 0.18, durationMs: 220, noteGapMs: 90, notes: [220, 165] },
+        // Начало фазы 2.
+        phase: {
+          waveType: 'triangle',
+          volume: 0.2,
+          durationMs: 180,
+          noteGapMs: 110,
+          notes: [523, 659, 784, 1047],
+        },
+        // Старт игры.
+        start: { waveType: 'triangle', volume: 0.2, durationMs: 130, noteGapMs: 80, notes: [523, 659, 784] },
+        // Победа.
+        win: {
+          waveType: 'triangle',
+          volume: 0.24,
+          durationMs: 200,
+          noteGapMs: 120,
+          notes: [523, 659, 784, 1047, 1319],
+        },
+        // Поражение.
+        lose: {
+          waveType: 'sawtooth',
+          volume: 0.2,
+          durationMs: 260,
+          noteGapMs: 130,
+          notes: [392, 330, 262, 196],
+        },
+      },
+    },
+
     // Фазы
     // 'level' — фаза 2 начинается с уровня phase2Level, 'time' — через phase2Time секунд.
     phase2Trigger: 'level',
@@ -186,7 +236,7 @@ export function createGame(parent: string): Phaser.Game {
       buttonBackground: '#2563eb',
       buttonHoverBackground: '#3b82f6',
       buttonPadding: { x: 28, y: 12 },
-      hint: 'ESC — пауза во время игры · Enter — начать',
+      hint: 'ESC — пауза во время игры · Enter — начать · M — звук вкл/выкл',
       hintY: 535,
       hintFontSize: '16px',
       hintColor: '#64748b',
@@ -199,7 +249,7 @@ export function createGame(parent: string): Phaser.Game {
       title: 'ПАУЗА',
       titleFontSize: '64px',
       titleColor: '#ffffff',
-      hint: 'Нажмите ESC, чтобы продолжить',
+      hint: 'Нажмите ESC, чтобы продолжить\nM — включить/выключить звук',
       hintFontSize: '24px',
       hintColor: '#cbd5e1',
       panel: {
