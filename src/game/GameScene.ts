@@ -448,12 +448,21 @@ export class GameScene extends Phaser.Scene {
       // Останавливаем отложенные вызовы сцены: пауза между уровнями
       // не должна досчитываться под оверлеем и менять уровень «за паузой».
       this.time.paused = true;
+      // Круги не должны реагировать на курсор под оверлеем паузы.
+      this.setCandidatesInputEnabled(false);
       this.pauseMenu.show();
     } else if (this.state === 'paused') {
       this.audio.play('resume');
       this.state = 'playing';
       this.time.paused = false;
+      this.setCandidatesInputEnabled(true);
       this.pauseMenu.hide();
+    }
+  }
+
+  private setCandidatesInputEnabled(enabled: boolean): void {
+    for (const candidate of this.candidates) {
+      candidate.setInputEnabled(enabled);
     }
   }
 

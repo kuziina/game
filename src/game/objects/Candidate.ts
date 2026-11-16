@@ -84,6 +84,20 @@ export class Candidate {
     });
   }
 
+  /** Включает или выключает реакцию на курсор (например, на время паузы). */
+  setInputEnabled(enabled: boolean): void {
+    if (enabled) {
+      if (this.resolved) return;
+      this.shape.setInteractive({ useHandCursor: true });
+      return;
+    }
+
+    this.shape.disableInteractive();
+    // pointerout не придёт после отключения интерактивности, поэтому
+    // сбрасываем подсветку вручную.
+    this.setHovered(false);
+  }
+
   /** Лёгкое увеличение круга под курсором. */
   private setHovered(hovered: boolean): void {
     if (this.resolved || this.hovered === hovered) return;
