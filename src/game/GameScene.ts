@@ -113,6 +113,8 @@ export class GameScene extends Phaser.Scene {
     this.phase2Timer = this.gameConfig.phase2Time * 1000;
     this.inputLocked = false;
     this.state = 'playing';
+    // Таймеры сцены не сбрасываются при shutdown, поэтому снимаем паузу явно.
+    this.time.paused = false;
   }
 
   update(_time: number, delta: number): void {
@@ -160,6 +162,9 @@ export class GameScene extends Phaser.Scene {
     const progress = (level - 1) / (totalLevels - 1);
     const delta = maxDelta - (maxDelta - minDelta) * progress;
 
+    const { feedback } = this.gameConfig;
+    const hover = { scale: feedback.hoverScale, durationMs: feedback.hoverTweenMs };
+
     for (let i = 0; i < count; i += 1) {
       const correct = i === 0;
       const color = correct ? base : shiftHsl(base, delta);
@@ -172,6 +177,7 @@ export class GameScene extends Phaser.Scene {
         hslToColor(color),
         correct,
         (item) => this.handleCandidate(item),
+        hover,
       );
 
       this.candidates.push(candidate);
@@ -248,21 +254,44 @@ export class GameScene extends Phaser.Scene {
   private handleCandidate(candidate: Candidate): void {
     if (this.state !== 'playing' || this.inputLocked) return;
 
-    const { totalLevels, resultScreen } = this.gameConfig;
-
     if (candidate.correct) {
-      if (this.level >= totalLevels) {
-        this.finish('won', 'Победа!', `Все ${totalLevels} уровней пройдены!`, resultScreen.winColor);
-      } else {
-        this.level += 1;
-        if (this.shouldStartPhase2()) {
-          this.startPhase2();
-        } else {
-          this.generateLevel(this.level);
-        }
-      }
+      this.handleCorrect(candidate);
       return;
     }
+
+    this.handleWrong(candidate);
+  }
+
+  /** Попадание: анимация круга, пауза и только потом следующий уровень. */
+  private handleCorrect(candidate: Candidate): void {
+    const { feedback, totalLevels, resultScreen } = this.gameConfig;
+
+    this.inputLocked = true;
+    candidate.playCorrect(feedback.correctTweenMs);
+
+    this.time.delayedCall(feedback.correctTweenMs + feedback.correctDelayMs, () => {
+      this.inputLocked = false;
+
+      if (this.level >= totalLevels) {
+        this.finish('won', 'Победа!', `Все ${totalLevels} уровней пройдены!`, resultScreen.winColor);
+        return;
+      }
+
+      this.level += 1;
+      if (this.shouldStartPhase2()) {
+        this.startPhase2();
+      } else {
+        this.generateLevel(this.level);
+      }
+    });
+  }
+
+  /** Промах: красная вспышка, тряска камеры, минус жизнь и блокировка ввода. */
+  private handleWrong(candidate: Candidate): void {
+    const { feedback, resultScreen } = this.gameConfig;
+
+    candidate.playWrongFlash(feedback.wrongFlashColor, feedback.wrongFlashMs);
+    this.cameras.main.shake(feedback.shakeMs, feedback.shakeIntensity);
 
     this.lives -= 1;
     this.updateLivesText();
@@ -273,7 +302,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     // Не даём случайному двойному клику отнять сразу две попытки.
-    this.lockInput(this.gameConfig.wrongAnswerLockMs);
+    this.lockInput(feedback.wrongLockMs);
 
     this.tweens.add({
       targets: this.livesText,
@@ -286,9 +315,13 @@ export class GameScene extends Phaser.Scene {
   private togglePause(): void {
     if (this.state === 'playing') {
       this.state = 'paused';
+      // Останавливаем отложенные вызовы сцены: пауза между уровнями
+      // не должна досчитываться под оверлеем и менять уровень «за паузой».
+      this.time.paused = true;
       this.pauseMenu.show();
     } else if (this.state === 'paused') {
       this.state = 'playing';
+      this.time.paused = false;
       this.pauseMenu.hide();
     }
   }

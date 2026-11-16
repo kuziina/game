@@ -15,7 +15,19 @@ export interface GameConfig {
 
   // Попытки
   maxWrongAttempts: number;
-  wrongAnswerLockMs: number;
+
+  // Фидбек на действия игрока
+  feedback: {
+    hoverScale: number;
+    hoverTweenMs: number;
+    correctTweenMs: number;
+    correctDelayMs: number;
+    wrongLockMs: number;
+    wrongFlashMs: number;
+    wrongFlashColor: number;
+    shakeMs: number;
+    shakeIntensity: number;
+  };
 
   // Фазы
   phase2Trigger: 'level' | 'time';
@@ -104,7 +116,21 @@ export function createGame(parent: string): Phaser.Game {
 
     // Попытки
     maxWrongAttempts: 3,
-    wrongAnswerLockMs: 400,
+
+    // Фидбек на действия игрока
+    feedback: {
+      hoverScale: 1.12,
+      hoverTweenMs: 120,
+      correctTweenMs: 260,
+      // Пауза после анимации попадания — перед следующим уровнем.
+      correctDelayMs: 350,
+      // Блокировка ввода после промаха (защита от двойного клика).
+      wrongLockMs: 300,
+      wrongFlashMs: 300,
+      wrongFlashColor: 0xef4444,
+      shakeMs: 200,
+      shakeIntensity: 0.008,
+    },
 
     // Фазы
     // 'level' — фаза 2 начинается с уровня phase2Level, 'time' — через phase2Time секунд.
