@@ -14,9 +14,12 @@ export interface GameConfig {
 
   // Попытки
   maxWrongAttempts: number;
+  wrongAnswerLockMs: number;
 
   // Фазы
+  phase2Trigger: 'level' | 'time';
   phase2Level: number;
+  phase2Time: number;
   phase2SpeedMultiplier: number;
   phase2RadiusMultiplier: number;
   phase2ExtraCandidates: number;
@@ -75,9 +78,13 @@ export function createGame(parent: string): Phaser.Game {
 
     // Попытки
     maxWrongAttempts: 3,
+    wrongAnswerLockMs: 400,
 
     // Фазы
+    // 'level' — фаза 2 начинается с уровня phase2Level, 'time' — через phase2Time секунд.
+    phase2Trigger: 'level',
     phase2Level: 5,
+    phase2Time: 30,
     phase2SpeedMultiplier: 1.2,
     phase2RadiusMultiplier: 0.8,
     phase2ExtraCandidates: 2,
