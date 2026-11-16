@@ -1,5 +1,6 @@
 import Phaser from 'phaser';
 import { GameScene } from './GameScene';
+import { MenuScene } from './MenuScene';
 
 export interface GameConfig {
   // Геймплей
@@ -30,6 +31,31 @@ export interface GameConfig {
   target: { y: number; radius: number; color: number };
   hint: { text: string; y: number; fontSize: string; color: string };
   levelText: { x: number; y: number; fontSize: string; color: string };
+  startScreen: {
+    title: string;
+    titleY: number;
+    titleFontSize: string;
+    titleColor: string;
+    subtitle: string;
+    subtitleY: number;
+    subtitleFontSize: string;
+    subtitleColor: string;
+    rules: string;
+    rulesY: number;
+    rulesFontSize: string;
+    rulesColor: string;
+    buttonText: string;
+    buttonY: number;
+    buttonFontSize: string;
+    buttonColor: string;
+    buttonBackground: string;
+    buttonHoverBackground: string;
+    buttonPadding: { x: number; y: number };
+    hint: string;
+    hintY: number;
+    hintFontSize: string;
+    hintColor: string;
+  };
   overlay: { color: number; alpha: number };
   pauseScreen: {
     title: string;
@@ -114,6 +140,31 @@ export function createGame(parent: string): Phaser.Game {
       fontSize: '22px',
       color: '#ffffff',
     },
+    startScreen: {
+      title: 'НАЙДИ ОТТЕНОК',
+      titleY: 180,
+      titleFontSize: '56px',
+      titleColor: '#ffffff',
+      subtitle: 'Мини-игра на внимательность к цвету',
+      subtitleY: 240,
+      subtitleFontSize: '22px',
+      subtitleColor: '#cbd5e1',
+      rules: 'Найди круг, совпадающий по цвету с эталоном.\n10 уровней: оттенки всё ближе, круги всё быстрее.\nОшибка отнимает попытку — их всего 3.',
+      rulesY: 330,
+      rulesFontSize: '19px',
+      rulesColor: '#94a3b8',
+      buttonText: 'ИГРАТЬ',
+      buttonY: 455,
+      buttonFontSize: '30px',
+      buttonColor: '#ffffff',
+      buttonBackground: '#2563eb',
+      buttonHoverBackground: '#3b82f6',
+      buttonPadding: { x: 28, y: 12 },
+      hint: 'ESC — пауза во время игры · Enter — начать',
+      hintY: 535,
+      hintFontSize: '16px',
+      hintColor: '#64748b',
+    },
     overlay: {
       color: 0x0f172a,
       alpha: 0.85,
@@ -157,7 +208,7 @@ export function createGame(parent: string): Phaser.Game {
     width: 960,
     height: 640,
     backgroundColor: '#0f172a',
-    scene: [new GameScene(gameConfig)],
+    scene: [new MenuScene(gameConfig), new GameScene(gameConfig)],
     scale: {
       mode: Phaser.Scale.FIT,
       autoCenter: Phaser.Scale.CENTER_BOTH,
