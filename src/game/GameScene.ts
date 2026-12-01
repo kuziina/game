@@ -45,6 +45,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
+    this.audio = getGameAudio(this.gameConfig.audio);
     this.resetState();
     this.firstClickSent = false;
     this.playerId = getPlayerId();
