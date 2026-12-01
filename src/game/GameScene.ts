@@ -31,9 +31,10 @@ export class GameScene extends Phaser.Scene {
   private lastLevel = 1;
   private playerId = '';
   private attemptId = '';
-  // private phase2Timer = 0; // таймер по времени (заменён переходом по уровню)
-  private phaseBarBg!: Phaser.GameObjects.Rectangle;
-  private phaseBarFill!: Phaser.GameObjects.Rectangle;
+  private phase2Timer = 0;
+  private phaseBar = { x: 0, y: 0, width: 0, height: 0 };
+  private phaseBarBg!: Phaser.GameObjects.Graphics;
+  private phaseBarFill!: Phaser.GameObjects.Graphics;
   private phaseTimerText!: Phaser.GameObjects.Text;
   private pauseMenu!: PauseMenu;
   private audio!: GameAudio;
@@ -44,10 +45,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.level = 1;
-    this.phase = 1;
-    this.lives = this.gameConfig.maxWrongAttempts;
-    this.state = 'playing';
+    this.resetState();
     this.firstClickSent = false;
     this.playerId = getPlayerId();
     this.attemptId = createAttemptId();
@@ -398,15 +396,35 @@ export class GameScene extends Phaser.Scene {
     return this.level >= this.gameConfig.phase2Level;
   }
 
+  private handleCandidate(candidate: Candidate): void {
+    if (this.state !== 'playing' || this.inputLocked) return;
+
+    // Первый клик в попытке — считаем один раз на прохождение.
     if (!this.firstClickSent) {
       this.firstClickSent = true;
       track('first_click', { player_id: this.playerId, level: this.level });
     }
 
-    const { totalLevels, resultScreen } = this.gameConfig;
-
     if (candidate.correct) {
-      track('attempt_win', { level: this.level, phase: this.phase, lives_left: this.lives });
+      this.handleCorrect(candidate);
+      return;
+    }
+
+    this.handleWrong(candidate);
+  }
+
+  /** Попадание: анимация круга, пауза и только потом следующий уровень. */
+  private handleCorrect(candidate: Candidate): void {
+    const { feedback, totalLevels, resultScreen } = this.gameConfig;
+
+    track('attempt_win', { level: this.level, phase: this.phase, lives_left: this.lives });
+
+    this.inputLocked = true;
+    this.audio.play('correct');
+    candidate.playCorrect(feedback.correctTweenMs);
+
+    this.time.delayedCall(feedback.correctTweenMs + feedback.correctDelayMs, () => {
+      this.inputLocked = false;
 
       if (this.level >= totalLevels) {
         this.finish('won', 'Победа!', `Все ${totalLevels} уровней пройдены!`, resultScreen.winColor);
@@ -431,6 +449,7 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.shake(feedback.shakeMs, feedback.shakeIntensity);
 
     this.lives -= 1;
+    track('attempt_wrong', { level: this.level, phase: this.phase, lives_left: this.lives });
     this.updateLivesText(true);
 
     if (this.lives <= 0) {
@@ -482,10 +501,11 @@ export class GameScene extends Phaser.Scene {
     this.hearts.setLives(Math.max(0, this.lives), animateLoss);
   }
 
-  private finish(title: string, message: string, color: string): void {
-    this.state = title === 'Победа!' ? 'won' : 'lost';
-    this.lastResult = this.state === 'won' ? 'win' : 'lose';
+  private finish(outcome: 'won' | 'lost', title: string, message: string, color: string): void {
+    this.state = outcome;
+    this.lastResult = outcome === 'won' ? 'win' : 'lose';
     this.lastLevel = this.level;
+    this.audio.play(outcome === 'won' ? 'win' : 'lose');
 
     track('attempt_finish', {
       result: this.lastResult,
