@@ -1,5 +1,24 @@
 import Phaser from 'phaser';
 import { GameScene } from './GameScene';
+import { MenuScene } from './MenuScene';
+import type { AudioConfig } from './utils/audio';
+
+export interface ThemeConfig {
+  backgroundTop: number;
+  backgroundBottom: number;
+  glow: number;
+  panel: number;
+  panelAlpha: number;
+  panelStroke: number;
+  panelStrokeAlpha: number;
+  panelRadius: number;
+  accent: number;
+  accentHover: number;
+  accentGlow: number;
+  accentText: string;
+  heart: string;
+  heartEmpty: string;
+}
 
 export interface GameConfig {
   // Геймплей
@@ -15,18 +34,71 @@ export interface GameConfig {
   // Попытки
   maxWrongAttempts: number;
 
+  // Фидбек на действия игрока
+  feedback: {
+    hoverScale: number;
+    hoverTweenMs: number;
+    correctTweenMs: number;
+    correctDelayMs: number;
+    wrongLockMs: number;
+    wrongFlashMs: number;
+    wrongFlashColor: number;
+    shakeMs: number;
+    shakeIntensity: number;
+  };
+
+  // Звуковые эффекты
+  audio: AudioConfig;
+
   // Фазы
+  phase2Trigger: 'level' | 'time';
   phase2Level: number;
+  phase2Time: number;
   phase2SpeedMultiplier: number;
   phase2RadiusMultiplier: number;
   phase2ExtraCandidates: number;
 
   // Интерфейс
+  theme: ThemeConfig;
   fontFamily: string;
+  iconFontFamily: string;
   title: { text: string; y: number; fontSize: string; color: string };
-  target: { y: number; radius: number; color: number };
+  target: {
+    y: number;
+    radius: number;
+    color: number;
+    panelWidth: number;
+    panelHeight: number;
+  };
   hint: { text: string; y: number; fontSize: string; color: string };
   levelText: { x: number; y: number; fontSize: string; color: string };
+  startScreen: {
+    title: string;
+    titleY: number;
+    titleFontSize: string;
+    titleColor: string;
+    subtitle: string;
+    subtitleY: number;
+    subtitleFontSize: string;
+    subtitleColor: string;
+    rules: string;
+    rulesY: number;
+    rulesFontSize: string;
+    rulesColor: string;
+    buttonText: string;
+    buttonY: number;
+    buttonFontSize: string;
+    buttonColor: string;
+    buttonWidth: number;
+    buttonHeight: number;
+    buttonRadius: number;
+    buttonBackground: number;
+    buttonHoverBackground: number;
+    hint: string;
+    hintY: number;
+    hintFontSize: string;
+    hintColor: string;
+  };
   overlay: { color: number; alpha: number };
   pauseScreen: {
     title: string;
@@ -46,6 +118,8 @@ export interface GameConfig {
     };
   };
   resultScreen: {
+    panelWidth: number;
+    panelHeight: number;
     titleOffsetY: number;
     titleFontSize: string;
     messageOffsetY: number;
@@ -54,8 +128,14 @@ export interface GameConfig {
     restartOffsetY: number;
     restartFontSize: string;
     restartColor: string;
-    restartBackground: string;
-    restartPadding: { x: number; y: number };
+    restartWidth: number;
+    restartHeight: number;
+    restartRadius: number;
+    restartBackground: number;
+    restartHoverBackground: number;
+    menuOffsetY: number;
+    menuBackground: number;
+    menuHoverBackground: number;
     winColor: string;
     loseColor: string;
   };
@@ -71,19 +151,108 @@ export function createGame(parent: string): Phaser.Game {
     speedPerLevel: 15,
     maxDelta: 0.2,
     minDelta: 0.05,
-    playfield: { left: 45, right: 915, top: 215, bottom: 545 },
+    // Границы поля — край круга: центры двигаются в пределах top/radius … bottom/radius.
+    // top ниже панели эталона (её низ = target.y + 10 + panelHeight / 2), bottom — над полосой фазы.
+    playfield: { left: 45, right: 915, top: 244, bottom: 592 },
 
     // Попытки
     maxWrongAttempts: 3,
 
+    // Фидбек на действия игрока
+    feedback: {
+      hoverScale: 1.12,
+      hoverTweenMs: 120,
+      correctTweenMs: 260,
+      // Пауза после анимации попадания — перед следующим уровнем.
+      correctDelayMs: 350,
+      // Блокировка ввода после промаха (защита от двойного клика).
+      wrongLockMs: 300,
+      wrongFlashMs: 300,
+      wrongFlashColor: 0xef4444,
+      shakeMs: 200,
+      shakeIntensity: 0.008,
+    },
+
+    // Звуковые эффекты (фоновой музыки нет)
+    audio: {
+      masterVolume: 0.9,
+      sfxVolume: 0.9,
+      sfx: {
+        // Наведение — тихий глухой сигнал: низкая синусоида без обертонов.
+        hover: { waveType: 'sine', volume: 0.05, durationMs: 90, noteGapMs: 0, notes: [300] },
+        // Клик по кнопке меню — короткий мягкий отклик.
+        click: { waveType: 'triangle', volume: 0.14, durationMs: 70, noteGapMs: 0, notes: [660] },
+        // Уход в паузу — две нисходящие ноты.
+        pause: { waveType: 'sine', volume: 0.16, durationMs: 120, noteGapMs: 80, notes: [523, 392] },
+        // Возврат из паузы — те же ноты в обратном порядке.
+        resume: { waveType: 'sine', volume: 0.16, durationMs: 120, noteGapMs: 80, notes: [392, 523] },
+        // Попадание — восходящее арпеджио.
+        correct: {
+          waveType: 'triangle',
+          volume: 0.22,
+          durationMs: 140,
+          noteGapMs: 70,
+          notes: [784, 988, 1319],
+        },
+        // Промах — короткий нисходящий сигнал.
+        wrong: { waveType: 'sawtooth', volume: 0.18, durationMs: 220, noteGapMs: 90, notes: [220, 165] },
+        // Начало фазы 2.
+        phase: {
+          waveType: 'triangle',
+          volume: 0.2,
+          durationMs: 180,
+          noteGapMs: 110,
+          notes: [523, 659, 784, 1047],
+        },
+        // Старт игры.
+        start: { waveType: 'triangle', volume: 0.2, durationMs: 130, noteGapMs: 80, notes: [523, 659, 784] },
+        // Победа.
+        win: {
+          waveType: 'triangle',
+          volume: 0.24,
+          durationMs: 200,
+          noteGapMs: 120,
+          notes: [523, 659, 784, 1047, 1319],
+        },
+        // Поражение.
+        lose: {
+          waveType: 'sawtooth',
+          volume: 0.2,
+          durationMs: 260,
+          noteGapMs: 130,
+          notes: [392, 330, 262, 196],
+        },
+      },
+    },
+
     // Фазы
+    // 'level' — фаза 2 начинается с уровня phase2Level, 'time' — через phase2Time секунд.
+    phase2Trigger: 'level',
     phase2Level: 5,
+    phase2Time: 30,
     phase2SpeedMultiplier: 1.2,
     phase2RadiusMultiplier: 0.8,
     phase2ExtraCandidates: 2,
 
     // Интерфейс
-    fontFamily: 'system-ui, sans-serif',
+    theme: {
+      backgroundTop: 0x1e1b4b,
+      backgroundBottom: 0x050a18,
+      glow: 0x6366f1,
+      panel: 0x0f172a,
+      panelAlpha: 0.62,
+      panelStroke: 0x94a3b8,
+      panelStrokeAlpha: 0.22,
+      panelRadius: 28,
+      accent: 0x4f46e5,
+      accentHover: 0x6366f1,
+      accentGlow: 0x818cf8,
+      accentText: '#a5b4fc',
+      heart: '#fb7185',
+      heartEmpty: '#64748b',
+    },
+    fontFamily: '"Manrope Variable", system-ui, sans-serif',
+    iconFontFamily: 'Material Icons',
     title: {
       text: 'НАЙДИ ОТТЕНОК',
       y: 34,
@@ -91,21 +260,52 @@ export function createGame(parent: string): Phaser.Game {
       color: '#ffffff',
     },
     target: {
-      y: 122,
+      y: 140,
       radius: 46,
       color: 0xffffff,
+      // Размеры панели вокруг эталона: блок растёт от центра y + 10.
+      // Верх панели = y + 10 - panelHeight / 2, низ = y + 10 + panelHeight / 2.
+      panelWidth: 570,
+      panelHeight: 168,
     },
     hint: {
       text: 'Кликни по кругу, который совпадает с эталоном',
-      y: 182,
+      y: 210,
       fontSize: '18px',
       color: '#cbd5e1',
     },
     levelText: {
-      x: 24,
+      x: 10,
       y: 20,
-      fontSize: '22px',
-      color: '#ffffff',
+      fontSize: '20px',
+      color: '#f1f5f9',
+    },
+    startScreen: {
+      title: 'НАЙДИ ОТТЕНОК',
+      titleY: 150,
+      titleFontSize: '60px',
+      titleColor: '#ffffff',
+      subtitle: 'Мини-игра на внимательность',
+      subtitleY: 212,
+      subtitleFontSize: '22px',
+      subtitleColor: '#cbd5e1',
+      rules: 'Найди круг, совпадающий по цвету с эталоном.\n10 уровней: оттенки всё ближе, круги всё быстрее.\nОшибка отнимает попытку — их всего 3.',
+      rulesY: 330,
+      rulesFontSize: '19px',
+      rulesColor: '#a5b4fc',
+      buttonText: 'ИГРАТЬ',
+      buttonY: 468,
+      buttonFontSize: '26px',
+      buttonColor: '#ffffff',
+      buttonWidth: 240,
+      buttonHeight: 64,
+      buttonRadius: 32,
+      buttonBackground: 0x4f46e5,
+      buttonHoverBackground: 0x6366f1,
+      hint: 'ESC — пауза во время игры · Enter — начать · M — звук вкл/выкл',
+      hintY: 560,
+      hintFontSize: '16px',
+      hintColor: '#64748b',
     },
     overlay: {
       color: 0x0f172a,
@@ -115,12 +315,12 @@ export function createGame(parent: string): Phaser.Game {
       title: 'ПАУЗА',
       titleFontSize: '64px',
       titleColor: '#ffffff',
-      hint: 'Нажмите ESC, чтобы продолжить',
+      hint: 'Нажмите ESC, чтобы продолжить\nM — включить/выключить звук',
       hintFontSize: '24px',
       hintColor: '#cbd5e1',
       panel: {
         width: 440,
-        height: 240,
+        height: 320,
         color: 0x1e293b,
         alpha: 0.95,
         radius: 20,
@@ -129,16 +329,24 @@ export function createGame(parent: string): Phaser.Game {
       },
     },
     resultScreen: {
-      titleOffsetY: -60,
+      panelWidth: 520,
+      panelHeight: 380,
+      titleOffsetY: -100,
       titleFontSize: '52px',
-      messageOffsetY: 0,
+      messageOffsetY: -20,
       messageFontSize: '24px',
       messageColor: '#e2e8f0',
-      restartOffsetY: 70,
-      restartFontSize: '26px',
+      restartOffsetY: 60,
+      restartFontSize: '22px',
       restartColor: '#ffffff',
-      restartBackground: '#2563eb',
-      restartPadding: { x: 18, y: 10 },
+      restartWidth: 260,
+      restartHeight: 60,
+      restartRadius: 30,
+      restartBackground: 0x4f46e5,
+      restartHoverBackground: 0x6366f1,
+      menuOffsetY: 140,
+      menuBackground: 0x1e293b,
+      menuHoverBackground: 0x334155,
       winColor: '#4ade80',
       loseColor: '#f87171',
     },
@@ -150,7 +358,7 @@ export function createGame(parent: string): Phaser.Game {
     width: 960,
     height: 640,
     backgroundColor: '#0f172a',
-    scene: [new GameScene(gameConfig)],
+    scene: [new MenuScene(gameConfig), new GameScene(gameConfig)],
     scale: {
       mode: Phaser.Scale.FIT,
       autoCenter: Phaser.Scale.CENTER_BOTH,

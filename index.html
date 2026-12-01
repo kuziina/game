@@ -20,8 +20,15 @@
     <!-- /Yandex.Metrika counter -->
   </head>
   <body>
-    <main id="app">
-      <div id="game"></div>
+    <main id="app" class="relative flex h-full w-full flex-col items-center justify-center gap-4 p-4">
+      <div class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+        <div class="absolute -left-32 -top-24 size-96 rounded-full bg-indigo-500/25 blur-3xl"></div>
+        <div class="absolute -bottom-32 -right-24 size-[28rem] rounded-full bg-sky-500/20 blur-3xl"></div>
+      </div>
+
+      <div class="relative flex w-full max-w-[960px] flex-1 items-center justify-center">
+        <div id="game" class="w-full"></div>
+      </div>
     </main>
     <noscript><div><img src="https://mc.yandex.ru/watch/114793171" style="position:absolute; left:-9999px;" alt="" /></div></noscript>
     <script type="module" src="/src/main.ts"></script>
