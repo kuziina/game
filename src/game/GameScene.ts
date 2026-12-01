@@ -24,6 +24,8 @@ export class GameScene extends Phaser.Scene {
   private state: GameState = 'menu';
   private inputLocked = false;
   private level = 1;
+  // Сколько раундов текущего уровня уже закрыто попаданиями.
+  private hitsInLevel = 0;
   private phase = 1;
   private lives = 3;
   private firstClickSent = false;
@@ -117,7 +119,8 @@ export class GameScene extends Phaser.Scene {
       .setDepth(2);
 
     const hudY = levelText.y + 10;
-    const levelPillWidth = 210;
+    // Плашка шире: в ней теперь и уровень, и счётчик серии.
+    const levelPillWidth = 320;
     const livesPillWidth = 200;
     const levelPillLeft = levelText.x;
     const hudPanel = {
@@ -133,7 +136,7 @@ export class GameScene extends Phaser.Scene {
     this.levelText = this.add
       .text(levelPillLeft + 46, hudY, '', {
         fontFamily,
-        fontSize: '18px',
+        fontSize: '17px',
         color: levelText.color,
       })
       .setOrigin(0, 0.5)
@@ -207,7 +210,7 @@ export class GameScene extends Phaser.Scene {
     this.input.once('pointerdown', () => this.startAudio());
     this.input.keyboard?.once('keydown', () => this.startAudio());
 
-    this.generateLevel(this.level);
+    this.startRound();
   }
 
   private resetState(): void {
@@ -217,6 +220,7 @@ export class GameScene extends Phaser.Scene {
     this.candidates = [];
 
     this.level = 1;
+    this.hitsInLevel = 0;
     this.phase = 1;
     this.lives = this.gameConfig.maxWrongAttempts;
     this.phase2Timer = this.gameConfig.phase2Time * 1000;
@@ -250,7 +254,8 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private generateLevel(level: number): void {
+  // Раунд: тот же уровень, но новый набор цветов и позиций.
+  private startRound(): void {
     this.state = 'playing';
 
     for (const candidate of this.candidates) {
@@ -258,17 +263,20 @@ export class GameScene extends Phaser.Scene {
     }
     this.candidates = [];
 
-    const { totalLevels, candidateCount, candidateRadius, playfield, maxDelta, minDelta } = this.gameConfig;
+    const { totalLevels, hitsPerLevel, candidateCount, candidateRadius, playfield, maxDelta, minDelta } =
+      this.gameConfig;
     const radius = candidateRadius * (this.phase === 2 ? this.gameConfig.phase2RadiusMultiplier : 1);
     const count = candidateCount + (this.phase === 2 ? this.gameConfig.phase2ExtraCandidates : 0);
 
-    this.levelText.setText(`Уровень ${level} / ${totalLevels}`);
+    this.levelText.setText(
+      `Уровень ${this.level} / ${totalLevels} · серия ${this.hitsInLevel + 1}/${hitsPerLevel}`,
+    );
     this.updateLivesText();
 
     const base = randomHsl();
     this.target.setFillStyle(hslToColor(base));
 
-    const progress = (level - 1) / (totalLevels - 1);
+    const progress = (this.level - 1) / (totalLevels - 1);
     const delta = maxDelta - (maxDelta - minDelta) * progress;
 
     const { feedback } = this.gameConfig;
@@ -351,7 +359,7 @@ export class GameScene extends Phaser.Scene {
 
     track('reach_phase_2', { attempt_id: this.attemptId, level: this.level });
 
-    this.generateLevel(this.level);
+    this.startRound();
 
     const banner = this.add
       .text(this.scale.width / 2, this.scale.height / 2, 'ФАЗА 2 НАЧАЛАСЬ!', {
@@ -416,9 +424,16 @@ export class GameScene extends Phaser.Scene {
 
   /** Попадание: анимация круга, пауза и только потом следующий уровень. */
   private handleCorrect(candidate: Candidate): void {
-    const { feedback, totalLevels, resultScreen } = this.gameConfig;
+    const { feedback } = this.gameConfig;
 
-    track('attempt_win', { level: this.level, phase: this.phase, lives_left: this.lives });
+    this.hitsInLevel += 1;
+
+    track('attempt_win', {
+      level: this.level,
+      phase: this.phase,
+      lives_left: this.lives,
+      hits: this.hitsInLevel,
+    });
 
     this.inputLocked = true;
     this.audio.play('correct');
@@ -427,18 +442,33 @@ export class GameScene extends Phaser.Scene {
     this.time.delayedCall(feedback.correctTweenMs + feedback.correctDelayMs, () => {
       this.inputLocked = false;
 
-      if (this.level >= totalLevels) {
-        this.finish('won', 'Победа!', `Все ${totalLevels} уровней пройдены!`, resultScreen.winColor);
+      // Серия не набрана — тот же уровень, новый набор цветов.
+      if (this.hitsInLevel < this.gameConfig.hitsPerLevel) {
+        this.startRound();
         return;
       }
 
-      this.level += 1;
-      if (this.shouldStartPhase2()) {
-        this.startPhase2();
-      } else {
-        this.generateLevel(this.level);
-      }
+      this.advanceLevel();
     });
+  }
+
+  /** Серия попаданий закрыта: следующий уровень или победа. */
+  private advanceLevel(): void {
+    const { totalLevels, resultScreen } = this.gameConfig;
+
+    if (this.level >= totalLevels) {
+      this.finish('won', 'Победа!', `Все ${totalLevels} уровней пройдены!`, resultScreen.winColor);
+      return;
+    }
+
+    this.level += 1;
+    this.hitsInLevel = 0;
+
+    if (this.shouldStartPhase2()) {
+      this.startPhase2();
+    } else {
+      this.startRound();
+    }
   }
 
   /** Промах: красная вспышка, тряска камеры, минус жизнь и блокировка ввода. */

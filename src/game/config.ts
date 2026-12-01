@@ -23,6 +23,8 @@ export interface ThemeConfig {
 export interface GameConfig {
   // Геймплей
   totalLevels: number;
+  // Сколько попаданий подряд нужно, чтобы закрыть уровень (серия раундов).
+  hitsPerLevel: number;
   candidateCount: number;
   candidateRadius: number;
   baseSpeed: number;
@@ -145,6 +147,7 @@ export function createGame(parent: string): Phaser.Game {
   const gameConfig: GameConfig = {
     // Геймплей
     totalLevels: 10,
+    hitsPerLevel: 3,
     candidateCount: 4,
     candidateRadius: 35,
     baseSpeed: 85,
@@ -289,7 +292,7 @@ export function createGame(parent: string): Phaser.Game {
       subtitleY: 212,
       subtitleFontSize: '22px',
       subtitleColor: '#cbd5e1',
-      rules: 'Найди круг, совпадающий по цвету с эталоном.\n10 уровней: оттенки всё ближе, круги всё быстрее.\nОшибка отнимает попытку — их всего 3.',
+      rules: 'Найди круг, совпадающий по цвету с эталоном.\n3 попадания закрывают уровень, всего 10 уровней.\nОттенки всё ближе, круги всё быстрее. Ошибок всего 3.',
       rulesY: 330,
       rulesFontSize: '19px',
       rulesColor: '#a5b4fc',
