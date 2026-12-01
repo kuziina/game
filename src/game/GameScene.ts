@@ -3,6 +3,7 @@ import type { GameConfig } from './config';
 import { randomHsl, hslToColor, shiftHsl } from './utils/color';
 import { getGameAudio, type GameAudio } from './utils/audio';
 import { Candidate } from './objects/Candidate';
+import { createAttemptId, getPlayerId, track } from './utils/analytics';
 import { PauseMenu } from './ui/PauseMenu';
 import { ResultMenu } from './ui/ResultMenu';
 import { addBackdrop, addGlow, addPanel } from './ui/visuals';
@@ -25,10 +26,14 @@ export class GameScene extends Phaser.Scene {
   private level = 1;
   private phase = 1;
   private lives = 3;
-  private phase2Timer = 0;
-  private phaseBarBg!: Phaser.GameObjects.Graphics;
-  private phaseBarFill!: Phaser.GameObjects.Graphics;
-  private phaseBar = { x: 0, y: 0, width: 0, height: 0 };
+  private firstClickSent = false;
+  private lastResult: 'win' | 'lose' | null = null;
+  private lastLevel = 1;
+  private playerId = '';
+  private attemptId = '';
+  // private phase2Timer = 0; // таймер по времени (заменён переходом по уровню)
+  private phaseBarBg!: Phaser.GameObjects.Rectangle;
+  private phaseBarFill!: Phaser.GameObjects.Rectangle;
   private phaseTimerText!: Phaser.GameObjects.Text;
   private pauseMenu!: PauseMenu;
   private audio!: GameAudio;
@@ -39,9 +44,22 @@ export class GameScene extends Phaser.Scene {
   }
 
   create(): void {
-    this.resetState();
+    this.level = 1;
+    this.phase = 1;
+    this.lives = this.gameConfig.maxWrongAttempts;
+    this.state = 'playing';
+    this.firstClickSent = false;
+    this.playerId = getPlayerId();
+    this.attemptId = createAttemptId();
 
-    this.audio = getGameAudio(this.gameConfig.audio);
+    if (this.lastResult === 'lose') {
+      track('retry_after_loss', {
+        player_id: this.playerId,
+        previous_result: 'lose',
+        level: this.lastLevel,
+      });
+    }
+    this.lastResult = null;
 
     const { width, height } = this.scale;
     const { fontFamily, title, target, hint, levelText, theme } = this.gameConfig;
@@ -332,6 +350,8 @@ export class GameScene extends Phaser.Scene {
     this.audio.play('phase');
     this.updatePhaseBar();
 
+    track('reach_phase_2', { attempt_id: this.attemptId, level: this.level });
+
     this.generateLevel(this.level);
 
     const banner = this.add
@@ -378,27 +398,15 @@ export class GameScene extends Phaser.Scene {
     return this.level >= this.gameConfig.phase2Level;
   }
 
-  private handleCandidate(candidate: Candidate): void {
-    if (this.state !== 'playing' || this.inputLocked) return;
-
-    if (candidate.correct) {
-      this.handleCorrect(candidate);
-      return;
+    if (!this.firstClickSent) {
+      this.firstClickSent = true;
+      track('first_click', { player_id: this.playerId, level: this.level });
     }
 
-    this.handleWrong(candidate);
-  }
+    const { totalLevels, resultScreen } = this.gameConfig;
 
-  /** Попадание: анимация круга, пауза и только потом следующий уровень. */
-  private handleCorrect(candidate: Candidate): void {
-    const { feedback, totalLevels, resultScreen } = this.gameConfig;
-
-    this.inputLocked = true;
-    this.audio.play('correct');
-    candidate.playCorrect(feedback.correctTweenMs);
-
-    this.time.delayedCall(feedback.correctTweenMs + feedback.correctDelayMs, () => {
-      this.inputLocked = false;
+    if (candidate.correct) {
+      track('attempt_win', { level: this.level, phase: this.phase, lives_left: this.lives });
 
       if (this.level >= totalLevels) {
         this.finish('won', 'Победа!', `Все ${totalLevels} уровней пройдены!`, resultScreen.winColor);
@@ -474,9 +482,17 @@ export class GameScene extends Phaser.Scene {
     this.hearts.setLives(Math.max(0, this.lives), animateLoss);
   }
 
-  private finish(outcome: 'won' | 'lost', title: string, message: string, color: string): void {
-    this.state = outcome;
-    this.audio.play(outcome === 'won' ? 'win' : 'lose');
+  private finish(title: string, message: string, color: string): void {
+    this.state = title === 'Победа!' ? 'won' : 'lost';
+    this.lastResult = this.state === 'won' ? 'win' : 'lose';
+    this.lastLevel = this.level;
+
+    track('attempt_finish', {
+      result: this.lastResult,
+      level: this.level,
+      phase: this.phase,
+    });
+
     this.resultMenu.show(title, message, color);
   }
 }
