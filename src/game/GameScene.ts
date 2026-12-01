@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import type { GameConfig } from './config';
 import { randomHsl, hslToColor, shiftHsl } from './utils/color';
 import { Candidate } from './objects/Candidate';
+import { createAttemptId, getPlayerId, track } from './utils/analytics';
 import { PauseMenu } from './ui/PauseMenu';
 import { ResultMenu } from './ui/ResultMenu';
 
@@ -18,6 +19,11 @@ export class GameScene extends Phaser.Scene {
   private level = 1;
   private phase = 1;
   private lives = 3;
+  private firstClickSent = false;
+  private lastResult: 'win' | 'lose' | null = null;
+  private lastLevel = 1;
+  private playerId = '';
+  private attemptId = '';
   // private phase2Timer = 0; // таймер по времени (заменён переходом по уровню)
   private phaseBarBg!: Phaser.GameObjects.Rectangle;
   private phaseBarFill!: Phaser.GameObjects.Rectangle;
@@ -34,6 +40,18 @@ export class GameScene extends Phaser.Scene {
     this.phase = 1;
     this.lives = this.gameConfig.maxWrongAttempts;
     this.state = 'playing';
+    this.firstClickSent = false;
+    this.playerId = getPlayerId();
+    this.attemptId = createAttemptId();
+
+    if (this.lastResult === 'lose') {
+      track('retry_after_loss', {
+        player_id: this.playerId,
+        previous_result: 'lose',
+        level: this.lastLevel,
+      });
+    }
+    this.lastResult = null;
 
     const { width, height } = this.scale;
     const { fontFamily, title, target, hint, levelText } = this.gameConfig;
@@ -195,6 +213,8 @@ export class GameScene extends Phaser.Scene {
     this.phase = 2;
     this.updatePhaseBar();
 
+    track('reach_phase_2', { attempt_id: this.attemptId, level: this.level });
+
     this.generateLevel(this.level);
 
     const banner = this.add
@@ -220,9 +240,16 @@ export class GameScene extends Phaser.Scene {
   private handleCandidate(candidate: Candidate): void {
     if (this.state !== 'playing') return;
 
+    if (!this.firstClickSent) {
+      this.firstClickSent = true;
+      track('first_click', { player_id: this.playerId, level: this.level });
+    }
+
     const { totalLevels, resultScreen } = this.gameConfig;
 
     if (candidate.correct) {
+      track('attempt_win', { level: this.level, phase: this.phase, lives_left: this.lives });
+
       if (this.level >= totalLevels) {
         this.finish('Победа!', `Все ${totalLevels} уровней пройдены!`, resultScreen.winColor);
       } else {
@@ -269,6 +296,15 @@ export class GameScene extends Phaser.Scene {
 
   private finish(title: string, message: string, color: string): void {
     this.state = title === 'Победа!' ? 'won' : 'lost';
+    this.lastResult = this.state === 'won' ? 'win' : 'lose';
+    this.lastLevel = this.level;
+
+    track('attempt_finish', {
+      result: this.lastResult,
+      level: this.level,
+      phase: this.phase,
+    });
+
     this.resultMenu.show(title, message, color);
   }
 }
