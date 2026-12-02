@@ -41,6 +41,22 @@ export interface HudConfig {
   levelTotalFontSize: string;
   levelTotalColor: string;
   levelTotalGap: number;
+  // Полоса таймера раунда по нижнему краю экрана (видна только на этапах с лимитом времени).
+  timerBarMarginX: number;
+  timerBarBottomOffsetY: number;
+  timerBarHeight: number;
+  // Скругление концов полосы.
+  timerBarRadius: number;
+  timerBarTrackColor: number;
+  timerBarTrackAlpha: number;
+  timerBarFillColor: number;
+  timerBarDangerColor: number;
+  // Доля оставшегося времени, ниже которой полоса краснеет.
+  timerBarDangerThreshold: number;
+  // Крупный обратный отсчёт последних трёх секунд.
+  timerCountdownFontSize: string;
+  timerCountdownColor: string;
+  timerCountdownOffsetY: number;
   // Точки серии попаданий, выровненные по правому краю плашки.
   seriesPipRadius: number;
   seriesPipSpacing: number;
@@ -86,6 +102,8 @@ export interface PhaseConfig {
   deltaTo: number;
   // Попытки восстанавливаются при входе в фазу.
   lives: number;
+  // Лимит времени на один раунд, мс. Не задан — раунд без таймера (этап освоения).
+  roundTimeLimitMs?: number;
 }
 
 // Длительности и амплитуды анимаций сцены.
@@ -255,6 +273,8 @@ export function createGame(parent: string): Phaser.Game {
         deltaFrom: 0.14,
         deltaTo: 0.09,
         lives: 3,
+        // Новое давление: раунд нужно закрыть за 12 секунд.
+        roundTimeLimitMs: 12000,
       },
       {
         startLevel: 11,
@@ -267,6 +287,8 @@ export function createGame(parent: string): Phaser.Game {
         deltaFrom: 0.08,
         deltaTo: 0.055,
         lives: 3,
+        // Поздняя ступень: времени меньше, оттенки ближе.
+        roundTimeLimitMs: 9000,
       },
     ],
 
@@ -410,6 +432,18 @@ export function createGame(parent: string): Phaser.Game {
       levelTotalFontSize: '14px',
       levelTotalColor: '#94a3b8',
       levelTotalGap: 5,
+      timerBarMarginX: 60,
+      timerBarBottomOffsetY: 10,
+      timerBarHeight: 8,
+      timerBarRadius: 4,
+      timerBarTrackColor: 0x94a3b8,
+      timerBarTrackAlpha: 0.18,
+      timerBarFillColor: 0x818cf8,
+      timerBarDangerColor: 0xef4444,
+      timerBarDangerThreshold: 0.3,
+      timerCountdownFontSize: '96px',
+      timerCountdownColor: '#ff0000',
+      timerCountdownOffsetY: 320,
       seriesPipRadius: 4,
       seriesPipSpacing: 12,
       seriesPipColor: 0x818cf8,
@@ -452,7 +486,7 @@ export function createGame(parent: string): Phaser.Game {
       subtitleY: 212,
       subtitleFontSize: '22px',
       subtitleColor: '#cbd5e1',
-      rules: 'Найди круг, совпадающий по цвету с эталоном.\n15 уровней и 3 ступени сложности: от 3 до 10 попаданий.\nОттенки всё ближе, круги всё быстрее.\nОшибок всего 3 на одну сложность.',
+      rules: 'Найди круг, совпадающий по цвету с эталоном.\n15 уровней и 3 ступени сложности: от 3 до 5 попаданий.\nОттенки всё ближе, круги всё быстрее.\nСо 2-й сложности включается таймер на раунд.\nОшибок всего 3 на одну сложность.',
       rulesY: 330,
       rulesFontSize: '19px',
       rulesColor: '#a5b4fc',

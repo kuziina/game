@@ -19,6 +19,18 @@ export class GameScene extends Phaser.Scene {
   private levelTotalText!: Phaser.GameObjects.Text;
   private difficultyText!: Phaser.GameObjects.Text;
   private seriesPips: Phaser.GameObjects.Arc[] = [];
+  // Скруглённая полоса таймера раунда: показывается только на этапах с лимитом времени.
+  private timerBar!: Phaser.GameObjects.Graphics;
+  private timerBarX = 0;
+  private timerBarY = 0;
+  private timerBarWidth = 0;
+  private timerBarHeight = 0;
+  private timerBarRadius = 0;
+  // Крупный отсчёт последних секунд.
+  private timerCountdown!: Phaser.GameObjects.Text;
+  private lastCountdownSeconds = -1;
+  private roundTimeLimitMs = 0;
+  private roundTimeLeftMs = 0;
   private hearts!: HeartsDisplay;
   private resultMenu!: ResultMenu;
   private state: GameState = 'menu';
@@ -172,6 +184,27 @@ export class GameScene extends Phaser.Scene {
       );
     }
 
+    // Полоса таймера раунда по нижнему краю экрана: скруглённая, перерисовывается по прогрессу.
+    this.timerBarX = hud.timerBarMarginX;
+    this.timerBarY = height - hud.timerBarBottomOffsetY;
+    this.timerBarWidth = width - hud.timerBarMarginX * 2;
+    this.timerBarHeight = hud.timerBarHeight;
+    this.timerBarRadius = hud.timerBarRadius;
+    this.timerBar = this.add.graphics().setDepth(3).setVisible(false);
+
+    // Последние три секунды — крупный отсчёт по центру экрана.
+    this.timerCountdown = this.add
+      .text(width / 2, hud.timerCountdownOffsetY, '', {
+        fontFamily,
+        fontSize: hud.timerCountdownFontSize,
+        color: hud.timerCountdownColor,
+        fontStyle: 'bold',
+      })
+      .setOrigin(0.5)
+      .setDepth(5)
+      .setAlpha(0.9)
+      .setVisible(false);
+
     const livesCenterX = width - levelText.x - livesPillWidth / 2;
     addPanel(this, livesCenterX, hudY, livesPillWidth, hud.pillHeight, hudPanel).setDepth(1);
 
@@ -224,6 +257,8 @@ export class GameScene extends Phaser.Scene {
     this.level = 1;
     this.hitsInLevel = 0;
     this.lives = this.getPhase().lives;
+    this.roundTimeLimitMs = 0;
+    this.roundTimeLeftMs = 0;
     this.inputLocked = false;
     this.state = 'playing';
     // Таймеры сцены не сбрасываются при shutdown, поэтому снимаем паузу явно.
@@ -232,6 +267,18 @@ export class GameScene extends Phaser.Scene {
 
   update(_time: number, delta: number): void {
     if (this.state !== 'playing') return;
+
+    // Таймер раунда: истёк — это промах, раунд перезапускается.
+    if (this.roundTimeLimitMs > 0) {
+      this.roundTimeLeftMs -= delta;
+      if (this.roundTimeLeftMs <= 0) {
+        this.roundTimeLeftMs = 0;
+        this.updateTimerBar();
+        this.handleTimeout();
+        return;
+      }
+      this.updateTimerBar();
+    }
 
     const phase = this.getPhase();
     const progress = this.getPhaseProgress();
@@ -259,6 +306,7 @@ export class GameScene extends Phaser.Scene {
     const count = phase.candidateCount;
     this.updateHud();
     this.updateLivesText();
+    this.startRoundTimer(phase);
 
     const base = randomHsl();
     this.target.setFillStyle(hslToColor(base));
@@ -450,6 +498,8 @@ export class GameScene extends Phaser.Scene {
     });
 
     this.inputLocked = true;
+    // Раунд закрыт — таймер больше не должен отнимать попытку.
+    this.stopRoundTimer();
     this.audio.play('correct');
     candidate.playCorrect(feedback.correctTweenMs);
 
@@ -516,6 +566,112 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
+  /** Запуск таймера раунда: на этапах без лимита полоса скрыта. */
+  private startRoundTimer(phase: PhaseConfig): void {
+    this.roundTimeLimitMs = phase.roundTimeLimitMs ?? 0;
+    this.roundTimeLeftMs = this.roundTimeLimitMs;
+    this.lastCountdownSeconds = -1;
+
+    const visible = this.roundTimeLimitMs > 0;
+    this.timerBar.setVisible(visible);
+    this.timerCountdown.setVisible(false);
+    if (visible) this.updateTimerBar();
+  }
+
+  private stopRoundTimer(): void {
+    this.roundTimeLimitMs = 0;
+    this.roundTimeLeftMs = 0;
+    this.lastCountdownSeconds = -1;
+    this.timerBar.setVisible(false);
+    this.timerCountdown.setVisible(false);
+  }
+
+  private updateTimerBar(): void {
+    const { hud } = this.gameConfig;
+    const ratio =
+      this.roundTimeLimitMs > 0 ? Phaser.Math.Clamp(this.roundTimeLeftMs / this.roundTimeLimitMs, 0, 1) : 0;
+    const color = ratio <= hud.timerBarDangerThreshold ? hud.timerBarDangerColor : hud.timerBarFillColor;
+    const top = this.timerBarY - this.timerBarHeight / 2;
+
+    this.timerBar.clear();
+    // Дорожка на всю ширину.
+    this.timerBar.fillStyle(hud.timerBarTrackColor, hud.timerBarTrackAlpha);
+    this.timerBar.fillRoundedRect(
+      this.timerBarX,
+      top,
+      this.timerBarWidth,
+      this.timerBarHeight,
+      this.timerBarRadius,
+    );
+    // Заполнение: радиус уменьшается, чтобы короткий остаток не выглядел обрубком.
+    const fillWidth = this.timerBarWidth * ratio;
+    if (fillWidth > 0) {
+      this.timerBar.fillStyle(color, 1);
+      this.timerBar.fillRoundedRect(
+        this.timerBarX,
+        top,
+        fillWidth,
+        this.timerBarHeight,
+        Math.min(this.timerBarRadius, fillWidth / 2),
+      );
+    }
+
+    this.updateCountdown();
+  }
+
+  /** Последние три секунды показываются крупной цифрой с коротким «ударом» на каждой смене. */
+  private updateCountdown(): void {
+    const seconds = this.roundTimeLimitMs > 0 ? Math.ceil(this.roundTimeLeftMs / 1000) : 0;
+    const visible = seconds > 0 && seconds <= 3;
+
+    if (!visible) {
+      if (this.lastCountdownSeconds !== -1) {
+        this.lastCountdownSeconds = -1;
+        this.timerCountdown.setVisible(false);
+      }
+      return;
+    }
+
+    if (seconds === this.lastCountdownSeconds) return;
+
+    this.lastCountdownSeconds = seconds;
+    this.timerCountdown.setText(`${seconds}`).setVisible(true);
+
+    this.tweens.killTweensOf(this.timerCountdown);
+    this.timerCountdown.setScale(1.4).setAlpha(0.95);
+    this.tweens.add({
+      targets: this.timerCountdown,
+      scale: 1,
+      duration: 260,
+      ease: 'Back.easeOut',
+    });
+  }
+
+  /** Время раунда вышло: минус попытка и новый набор кругов. */
+  private handleTimeout(): void {
+    const { feedback, resultScreen } = this.gameConfig;
+
+    this.stopRoundTimer();
+    this.audio.play('wrong');
+    this.cameras.main.shake(feedback.shakeMs, feedback.shakeIntensity);
+
+    this.lives -= 1;
+    track('round_timeout', {
+      level: this.level,
+      phase: this.getPhaseNumber(),
+      lives_left: this.lives,
+    });
+    this.updateLivesText(true);
+
+    if (this.lives <= 0) {
+      this.finish('lost', 'Поражение', `Время вышло на уровне ${this.level}.`, resultScreen.loseColor);
+      return;
+    }
+
+    this.lockInput(feedback.wrongLockMs);
+    this.time.delayedCall(feedback.wrongLockMs, () => this.startRound());
+  }
+
   private togglePause(): void {
     if (this.state === 'playing') {
       this.audio.play('pause');
@@ -550,6 +706,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   private finish(outcome: 'won' | 'lost', title: string, message: string, color: string): void {
+    this.stopRoundTimer();
     this.state = outcome;
     this.lastResult = outcome === 'won' ? 'win' : 'lose';
     this.lastLevel = this.level;
