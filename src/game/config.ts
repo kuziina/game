@@ -143,8 +143,12 @@ export interface RewardScreenConfig {
 
 // Ступень сложности: отрезок уровней со своими правилами и давлением.
 export interface PhaseConfig {
+  // Название ступени: показывается в HUD и баннере смены этапа.
+  name: string;
   startLevel: number;
   endLevel: number;
+  // Границы арены этой ступени. Не заданы — используется общее поле игры.
+  playfield?: { left: number; right: number; top: number; bottom: number };
   // Сколько попаданий подряд нужно, чтобы закрыть уровень (серия раундов).
   hitsPerLevel: number;
   candidateCount: number;
@@ -309,6 +313,7 @@ export function createGame(parent: string): Phaser.Game {
     // Ступени сложности: 1 — освоение цикла, 2 — давление, 3 — комбинация знакомого.
     phases: [
       {
+        name: 'РАЗОГРЕВ',
         startLevel: 1,
         endLevel: 5,
         hitsPerLevel: 3,
@@ -321,10 +326,13 @@ export function createGame(parent: string): Phaser.Game {
         lives: 3,
       },
       {
+        name: 'ДАВЛЕНИЕ',
         startLevel: 6,
         endLevel: 10,
         hitsPerLevel: 4,
         candidateCount: 6,
+        // Арена сужается: кругам теснее, перепроверять оттенки дольше.
+        playfield: { left: 70, right: 890, top: 250, bottom: 610 },
         // Круги остаются крупными: мельчают заметно слабее, чем в первой версии.
         radiusMultiplier: 0.95,
         speedFrom: 105,
@@ -336,10 +344,13 @@ export function createGame(parent: string): Phaser.Game {
         roundTimeLimitMs: 12000,
       },
       {
+        name: 'ХАОС',
         startLevel: 11,
         endLevel: 15,
         hitsPerLevel: 5,
         candidateCount: 7,
+        // Поздняя ступень: самая узкая арена, кандидаты почти касаются друг друга.
+        playfield: { left: 110, right: 850, top: 262, bottom: 596 },
         radiusMultiplier: 0.9,
         speedFrom: 135,
         speedTo: 160,

@@ -272,6 +272,8 @@ export class GameScene extends Phaser.Scene {
     this.input.keyboard?.once('keydown', () => this.startAudio());
 
     this.startRound();
+    // В начале попытки игрок тоже видит номер и название первого этапа.
+    this.showPhaseBanner(1);
   }
 
   private resetState(): void {
@@ -319,7 +321,8 @@ export class GameScene extends Phaser.Scene {
     const progress = this.getPhaseProgress();
     // Награда «−10% скорость» замедляет круги до конца попытки.
     const speed = Phaser.Math.Linear(phase.speedFrom, phase.speedTo, progress) * this.speedMultiplier;
-    const { playfield, candidateRadius } = this.gameConfig;
+    const playfield = this.getPlayfield();
+    const { candidateRadius } = this.gameConfig;
     const radius = candidateRadius * phase.radiusMultiplier;
 
     for (const candidate of this.candidates) {
@@ -347,7 +350,8 @@ export class GameScene extends Phaser.Scene {
     this.candidates = [];
 
     const phase = this.getPhase();
-    const { candidateRadius, playfield } = this.gameConfig;
+    const { candidateRadius } = this.gameConfig;
+    const playfield = this.getPlayfield();
     const radius = candidateRadius * phase.radiusMultiplier;
     const count = phase.candidateCount;
     this.updateHud();
@@ -404,7 +408,7 @@ export class GameScene extends Phaser.Scene {
     const levelInPhase = this.level - phase.startLevel + 1;
     const levelsInPhase = phase.endLevel - phase.startLevel + 1;
 
-    this.difficultyText.setText(`СЛОЖНОСТЬ ${this.getPhaseNumber()}`);
+    this.difficultyText.setText(`СТУПЕНЬ ${this.getPhaseNumber()} · ${phase.name}`);
     this.levelText.setText(`Уровень ${levelInPhase}`);
     this.levelTotalText.setText(`/ ${levelsInPhase}`);
     this.levelTotalText.setX(this.levelText.x + this.levelText.width + hud.levelTotalGap);
@@ -449,8 +453,9 @@ export class GameScene extends Phaser.Scene {
 
   private showPhaseBanner(phaseNumber: number): void {
     const bannerConfig = this.gameConfig.phaseBanner;
+    const phase = this.gameConfig.phases[phaseNumber - 1];
     const banner = this.add
-      .text(this.scale.width / 2, this.scale.height / 2, `СЛОЖНОСТЬ ${phaseNumber}`, {
+      .text(this.scale.width / 2, this.scale.height / 2, `СТУПЕНЬ ${phaseNumber} · ${phase.name}`, {
         fontFamily: this.gameConfig.fontFamily,
         fontSize: bannerConfig.fontSize,
         color: bannerConfig.color,
@@ -495,6 +500,11 @@ export class GameScene extends Phaser.Scene {
 
   private getPhase(): PhaseConfig {
     return this.gameConfig.phases[this.getPhaseIndex()];
+  }
+
+  // Арена ступени: границы поля могут сужаться от этапа к этапу.
+  private getPlayfield(): { left: number; right: number; top: number; bottom: number } {
+    return this.getPhase().playfield ?? this.gameConfig.playfield;
   }
 
   private getPhaseNumber(): number {
