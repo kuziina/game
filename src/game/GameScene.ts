@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import type { GameConfig } from './config';
+import type { GameConfig, PhaseConfig } from './config';
 import { randomHsl, hslToColor, shiftHsl } from './utils/color';
 import { getGameAudio, type GameAudio } from './utils/audio';
 import { Candidate } from './objects/Candidate';
@@ -16,6 +16,9 @@ export class GameScene extends Phaser.Scene {
   private candidates: Candidate[] = [];
   private target!: Phaser.GameObjects.Arc;
   private levelText!: Phaser.GameObjects.Text;
+  private levelTotalText!: Phaser.GameObjects.Text;
+  private difficultyText!: Phaser.GameObjects.Text;
+  private seriesPips: Phaser.GameObjects.Arc[] = [];
   private hearts!: HeartsDisplay;
   private resultMenu!: ResultMenu;
   private state: GameState = 'menu';
@@ -23,19 +26,13 @@ export class GameScene extends Phaser.Scene {
   private level = 1;
   // Сколько раундов текущего уровня уже закрыто попаданиями.
   private hitsInLevel = 0;
-  private phase = 1;
-  // Инициализируется в resetState из maxWrongAttempts.
+  // Инициализируется в resetState из первой фазы.
   private lives = 0;
   private firstClickSent = false;
   private lastResult: 'win' | 'lose' | null = null;
   private lastLevel = 1;
   private playerId = '';
   private attemptId = '';
-  private phase2Timer = 0;
-  private phaseBar = { x: 0, y: 0, width: 0, height: 0 };
-  private phaseBarBg!: Phaser.GameObjects.Graphics;
-  private phaseBarFill!: Phaser.GameObjects.Graphics;
-  private phaseTimerText!: Phaser.GameObjects.Text;
   private pauseMenu!: PauseMenu;
   private audio!: GameAudio;
 
@@ -61,8 +58,7 @@ export class GameScene extends Phaser.Scene {
     this.lastResult = null;
 
     const { width, height } = this.scale;
-    const { fontFamily, title, target, hint, levelText, theme, hud, phaseBar, animations } =
-      this.gameConfig;
+    const { fontFamily, title, target, hint, levelText, theme, hud, animations } = this.gameConfig;
 
     addBackdrop(this, width, height, {
       top: theme.backgroundTop,
@@ -139,14 +135,42 @@ export class GameScene extends Phaser.Scene {
       hudPanel,
     ).setDepth(1);
 
+    this.difficultyText = this.add
+      .text(levelPillLeft + hud.levelTextOffsetX, hudY + hud.difficultyOffsetY, '', {
+        fontFamily,
+        fontSize: hud.difficultyFontSize,
+        color: hud.difficultyColor,
+      })
+      .setOrigin(0, 0.5)
+      .setDepth(2)
+      .setLetterSpacing(hud.difficultyLetterSpacing);
+
     this.levelText = this.add
-      .text(levelPillLeft + hud.levelTextOffsetX, hudY, '', {
+      .text(levelPillLeft + hud.levelTextOffsetX, hudY + hud.levelRowOffsetY, '', {
         fontFamily,
         fontSize: hud.levelFontSize,
         color: levelText.color,
+        fontStyle: 'bold',
       })
       .setOrigin(0, 0.5)
       .setDepth(2);
+
+    this.levelTotalText = this.add
+      .text(0, hudY + hud.levelRowOffsetY, '', {
+        fontFamily,
+        fontSize: hud.levelTotalFontSize,
+        color: hud.levelTotalColor,
+      })
+      .setOrigin(0, 0.5)
+      .setDepth(2);
+
+    // Точки серии: заполненные — уже найдено, полупрозрачные — ещё искать.
+    const maxHits = Math.max(...this.gameConfig.phases.map((phase) => phase.hitsPerLevel));
+    for (let i = 0; i < maxHits; i += 1) {
+      this.seriesPips.push(
+        this.add.circle(0, hudY, hud.seriesPipRadius, hud.seriesPipColor).setDepth(2).setVisible(false),
+      );
+    }
 
     const livesCenterX = width - levelText.x - livesPillWidth / 2;
     addPanel(this, livesCenterX, hudY, livesPillWidth, hud.pillHeight, hudPanel).setDepth(1);
@@ -161,7 +185,7 @@ export class GameScene extends Phaser.Scene {
       .setDepth(2);
 
     this.hearts = new HeartsDisplay(this, livesCenterX + hud.heartsOffsetX, hudY + hud.heartsOffsetY, {
-      max: this.gameConfig.maxWrongAttempts,
+      max: this.getMaxLives(),
       size: hud.heartsSize,
       spacing: hud.heartsSpacing,
       filledColor: theme.heart,
@@ -177,36 +201,6 @@ export class GameScene extends Phaser.Scene {
     );
 
     this.pauseMenu = new PauseMenu(this, this.gameConfig, () => this.scene.start('MenuScene'));
-
-    const barY = height - phaseBar.bottomMargin;
-    const barHeight = phaseBar.height;
-    const barWidth = width - phaseBar.sideMargin * 2;
-    const barX = (width - barWidth) / 2;
-    this.phaseBar = { x: barX, y: barY, width: barWidth, height: barHeight };
-
-    this.phaseBarBg = this.add.graphics().setDepth(2);
-    this.phaseBarBg.fillStyle(phaseBar.backgroundColor, phaseBar.backgroundAlpha);
-    this.phaseBarBg.fillRoundedRect(barX, barY - barHeight / 2, barWidth, barHeight, barHeight / 2);
-    this.phaseBarBg.lineStyle(phaseBar.strokeWidth, theme.panelStroke, phaseBar.strokeAlpha);
-    this.phaseBarBg.strokeRoundedRect(
-      barX,
-      barY - barHeight / 2,
-      barWidth,
-      barHeight,
-      barHeight / 2,
-    );
-
-    this.phaseBarFill = this.add.graphics().setDepth(3);
-
-    this.phaseTimerText = this.add
-      .text(width / 2, barY - phaseBar.labelOffsetY, '', {
-        fontFamily,
-        fontSize: phaseBar.labelFontSize,
-        color: phaseBar.labelColor,
-      })
-      .setOrigin(0.5)
-      .setDepth(2);
-
 
     this.input.keyboard?.on('keydown-ESC', () => this.togglePause());
     this.input.keyboard?.on('keydown-M', () => this.audio.toggleMute());
@@ -224,12 +218,12 @@ export class GameScene extends Phaser.Scene {
       candidate.destroy();
     }
     this.candidates = [];
+    // Сцена переиспользуется при restart: старые точки уже уничтожены вместе со сценой.
+    this.seriesPips = [];
 
     this.level = 1;
     this.hitsInLevel = 0;
-    this.phase = 1;
-    this.lives = this.gameConfig.maxWrongAttempts;
-    this.phase2Timer = this.gameConfig.phase2Time * this.gameConfig.msPerSecond;
+    this.lives = this.getPhase().lives;
     this.inputLocked = false;
     this.state = 'playing';
     // Таймеры сцены не сбрасываются при shutdown, поэтому снимаем паузу явно.
@@ -239,21 +233,11 @@ export class GameScene extends Phaser.Scene {
   update(_time: number, delta: number): void {
     if (this.state !== 'playing') return;
 
-    // Фаза 2 по времени: работает, если в конфиге выбран режим 'time'.
-    if (this.phase === 1 && this.gameConfig.phase2Trigger === 'time') {
-      this.phase2Timer -= delta;
-      if (this.phase2Timer <= 0) {
-        this.phase2Timer = 0;
-        this.startPhase2();
-      }
-      this.updatePhaseBar();
-    }
-
-    const speed =
-      (this.gameConfig.baseSpeed + (this.level - 1) * this.gameConfig.speedPerLevel) *
-      (this.phase === 2 ? this.gameConfig.phase2SpeedMultiplier : 1);
+    const phase = this.getPhase();
+    const progress = this.getPhaseProgress();
+    const speed = Phaser.Math.Linear(phase.speedFrom, phase.speedTo, progress);
     const { playfield, candidateRadius } = this.gameConfig;
-    const radius = candidateRadius * (this.phase === 2 ? this.gameConfig.phase2RadiusMultiplier : 1);
+    const radius = candidateRadius * phase.radiusMultiplier;
 
     for (const candidate of this.candidates) {
       candidate.update(delta, speed, playfield, radius);
@@ -269,21 +253,18 @@ export class GameScene extends Phaser.Scene {
     }
     this.candidates = [];
 
-    const { totalLevels, hitsPerLevel, candidateCount, candidateRadius, playfield, maxDelta, minDelta } =
-      this.gameConfig;
-    const radius = candidateRadius * (this.phase === 2 ? this.gameConfig.phase2RadiusMultiplier : 1);
-    const count = candidateCount + (this.phase === 2 ? this.gameConfig.phase2ExtraCandidates : 0);
-
-    this.levelText.setText(
-      `Уровень ${this.level} / ${totalLevels} · серия ${this.hitsInLevel + 1}/${hitsPerLevel}`,
-    );
+    const phase = this.getPhase();
+    const { candidateRadius, playfield } = this.gameConfig;
+    const radius = candidateRadius * phase.radiusMultiplier;
+    const count = phase.candidateCount;
+    this.updateHud();
     this.updateLivesText();
 
     const base = randomHsl();
     this.target.setFillStyle(hslToColor(base));
 
-    const progress = (this.level - 1) / (totalLevels - 1);
-    const delta = maxDelta - (maxDelta - minDelta) * progress;
+    const progress = this.getPhaseProgress();
+    const delta = Phaser.Math.Linear(phase.deltaFrom, phase.deltaTo, progress);
 
     const { feedback } = this.gameConfig;
     const hover = { scale: feedback.hoverScale, durationMs: feedback.hoverTweenMs };
@@ -318,58 +299,60 @@ export class GameScene extends Phaser.Scene {
 
       this.candidates.push(candidate);
     }
-
-    this.updatePhaseBar();
   }
 
-  private updatePhaseBar(): void {
-    if (this.phase === 2) {
-      this.phaseBarBg.setVisible(false);
-      this.phaseBarFill.setVisible(false);
-      this.phaseTimerText.setVisible(false);
-      return;
-    }
+  // Панель HUD: ступень сложности, уровень внутри ступени и точки серии.
+  private updateHud(): void {
+    const phase = this.getPhase();
+    const { hud, levelText } = this.gameConfig;
+    const hudY = levelText.y + hud.offsetY;
+    const levelInPhase = this.level - phase.startLevel + 1;
+    const levelsInPhase = phase.endLevel - phase.startLevel + 1;
 
-    const { phase2Trigger, phase2Level, phase2Time } = this.gameConfig;
-    let ratio: number;
-    let label: string;
+    this.difficultyText.setText(`СЛОЖНОСТЬ ${this.getPhaseNumber()}`);
+    this.levelText.setText(`Уровень ${levelInPhase}`);
+    this.levelTotalText.setText(`/ ${levelsInPhase}`);
+    this.levelTotalText.setX(this.levelText.x + this.levelText.width + hud.levelTotalGap);
 
-    if (phase2Trigger === 'time') {
-      const total = phase2Time * this.gameConfig.msPerSecond;
-      ratio = total > 0 ? Math.max(0, this.phase2Timer / total) : 0;
-      label = `До фазы 2: ${Math.ceil(this.phase2Timer / this.gameConfig.msPerSecond)}с`;
-    } else {
-      ratio = Math.min(1, (this.level - 1) / (phase2Level - 1));
-      label = `До фазы 2: ${phase2Level - this.level} ур.`;
-    }
+    const count = phase.hitsPerLevel;
+    const right = levelText.x + hud.levelPillWidth - hud.seriesPipRightOffsetX;
+    const left = this.levelTotalText.x + this.levelTotalText.width + hud.levelTotalGap * 2;
+    const available = Math.max(0, right - left);
+    // В третьей ступени точек 10: они сжимаются, чтобы не налезать на текст уровня.
+    const spacing = count > 1 ? Math.min(hud.seriesPipSpacing, available / (count - 1)) : 0;
+    const radius = Math.max(2, Math.min(hud.seriesPipRadius, spacing / 2 - 0.5));
 
-    const { x, y, width, height } = this.phaseBar;
-    this.phaseBarFill.clear();
-    if (ratio > 0) {
-      this.phaseBarFill.fillStyle(this.gameConfig.theme.accent, 1);
-      this.phaseBarFill.fillRoundedRect(
-        x,
-        y - height / 2,
-        Math.max(height, width * ratio),
-        height,
-        height / 2,
-      );
-    }
-    this.phaseTimerText.setText(label);
+    this.seriesPips.forEach((pip, index) => {
+      const visible = index < count;
+      pip.setVisible(visible);
+      if (!visible) return;
+
+      const offset = count - 1 - index;
+      pip.setRadius(radius);
+      pip.setPosition(right - offset * spacing, hudY);
+      pip.setFillStyle(hud.seriesPipColor, index < this.hitsInLevel ? 1 : hud.seriesPipEmptyAlpha);
+    });
   }
 
-  private startPhase2(): void {
-    this.phase = 2;
+  // Вход в новую ступень сложности: попытки восстанавливаются, баннер объявляет смену правил.
+  private enterPhase(phaseNumber: number): void {
+    this.lives = this.gameConfig.phases[phaseNumber - 1].lives;
     this.audio.play('phase');
-    this.updatePhaseBar();
 
-    track('reach_phase_2', { attempt_id: this.attemptId, level: this.level });
+    track('phase_start', {
+      attempt_id: this.attemptId,
+      phase: phaseNumber,
+      level: this.level,
+    });
 
     this.startRound();
+    this.showPhaseBanner(phaseNumber);
+  }
 
-    const bannerConfig = this.gameConfig.phase2Banner;
+  private showPhaseBanner(phaseNumber: number): void {
+    const bannerConfig = this.gameConfig.phaseBanner;
     const banner = this.add
-      .text(this.scale.width / 2, this.scale.height / 2, bannerConfig.text, {
+      .text(this.scale.width / 2, this.scale.height / 2, `СЛОЖНОСТЬ ${phaseNumber}`, {
         fontFamily: this.gameConfig.fontFamily,
         fontSize: bannerConfig.fontSize,
         color: bannerConfig.color,
@@ -405,11 +388,35 @@ export class GameScene extends Phaser.Scene {
     });
   }
 
-  // Фаза 2 стартует по уровню, если в конфиге выбран режим 'level'.
-  private shouldStartPhase2(): boolean {
-    if (this.phase === 2) return false;
-    if (this.gameConfig.phase2Trigger !== 'level') return false;
-    return this.level >= this.gameConfig.phase2Level;
+  // Индекс текущей фазы (с 0) определяется по уровню — отдельного счётчика нет.
+  private getPhaseIndex(): number {
+    const { phases } = this.gameConfig;
+    const index = phases.findIndex((phase) => this.level <= phase.endLevel);
+    return index === -1 ? phases.length - 1 : index;
+  }
+
+  private getPhase(): PhaseConfig {
+    return this.gameConfig.phases[this.getPhaseIndex()];
+  }
+
+  private getPhaseNumber(): number {
+    return this.getPhaseIndex() + 1;
+  }
+
+  private getTotalLevels(): number {
+    const { phases } = this.gameConfig;
+    return phases[phases.length - 1].endLevel;
+  }
+
+  // Прогресс внутри фазы: 0 — первый уровень фазы, 1 — последний.
+  private getPhaseProgress(): number {
+    const phase = this.getPhase();
+    const span = Math.max(1, phase.endLevel - phase.startLevel);
+    return Phaser.Math.Clamp((this.level - phase.startLevel) / span, 0, 1);
+  }
+
+  private getMaxLives(): number {
+    return Math.max(...this.gameConfig.phases.map((phase) => phase.lives));
   }
 
   private handleCandidate(candidate: Candidate): void {
@@ -437,7 +444,7 @@ export class GameScene extends Phaser.Scene {
 
     track('attempt_win', {
       level: this.level,
-      phase: this.phase,
+      phase: this.getPhaseNumber(),
       lives_left: this.lives,
       hits: this.hitsInLevel,
     });
@@ -450,7 +457,7 @@ export class GameScene extends Phaser.Scene {
       this.inputLocked = false;
 
       // Серия не набрана — тот же уровень, новый набор цветов.
-      if (this.hitsInLevel < this.gameConfig.hitsPerLevel) {
+      if (this.hitsInLevel < this.getPhase().hitsPerLevel) {
         this.startRound();
         return;
       }
@@ -461,18 +468,21 @@ export class GameScene extends Phaser.Scene {
 
   /** Серия попаданий закрыта: следующий уровень или победа. */
   private advanceLevel(): void {
-    const { totalLevels, resultScreen } = this.gameConfig;
+    const { resultScreen } = this.gameConfig;
+    const totalLevels = this.getTotalLevels();
 
     if (this.level >= totalLevels) {
       this.finish('won', 'Победа!', `Все ${totalLevels} уровней пройдены!`, resultScreen.winColor);
       return;
     }
 
+    const previousPhase = this.getPhaseNumber();
     this.level += 1;
     this.hitsInLevel = 0;
 
-    if (this.shouldStartPhase2()) {
-      this.startPhase2();
+    // Переход мог сменить фазу — тогда объявляем её и восстанавливаем попытки.
+    if (this.getPhaseNumber() > previousPhase) {
+      this.enterPhase(this.getPhaseNumber());
     } else {
       this.startRound();
     }
@@ -487,7 +497,7 @@ export class GameScene extends Phaser.Scene {
     this.cameras.main.shake(feedback.shakeMs, feedback.shakeIntensity);
 
     this.lives -= 1;
-    track('attempt_wrong', { level: this.level, phase: this.phase, lives_left: this.lives });
+    track('attempt_wrong', { level: this.level, phase: this.getPhaseNumber(), lives_left: this.lives });
     this.updateLivesText(true);
 
     if (this.lives <= 0) {
@@ -548,7 +558,7 @@ export class GameScene extends Phaser.Scene {
     track('attempt_finish', {
       result: this.lastResult,
       level: this.level,
-      phase: this.phase,
+      phase: this.getPhaseNumber(),
     });
 
     this.resultMenu.show(title, message, color);

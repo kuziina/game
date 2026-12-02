@@ -20,7 +20,7 @@ export interface ThemeConfig {
   heartEmpty: string;
 }
 
-// Верхняя панель: уровень, серия и попытки.
+// Верхняя панель: сложность, уровень, серия и попытки.
 export interface HudConfig {
   offsetY: number;
   pillHeight: number;
@@ -30,7 +30,23 @@ export interface HudConfig {
   panelRadius: number;
   panelStrokeAlpha: number;
   levelTextOffsetX: number;
+  // Верхняя строка — ступень сложности.
+  difficultyFontSize: string;
+  difficultyColor: string;
+  difficultyLetterSpacing: number;
+  difficultyOffsetY: number;
+  // Нижняя строка — номер уровня в ступени и всего уровней в ней.
   levelFontSize: string;
+  levelRowOffsetY: number;
+  levelTotalFontSize: string;
+  levelTotalColor: string;
+  levelTotalGap: number;
+  // Точки серии попаданий, выровненные по правому краю плашки.
+  seriesPipRadius: number;
+  seriesPipSpacing: number;
+  seriesPipColor: number;
+  seriesPipEmptyAlpha: number;
+  seriesPipRightOffsetX: number;
   livesLabelText: string;
   livesLabelOffsetX: number;
   livesLabelFontSize: string;
@@ -40,23 +56,8 @@ export interface HudConfig {
   heartsSpacing: number;
 }
 
-// Полоса прогресса до фазы 2.
-export interface PhaseBarConfig {
-  bottomMargin: number;
-  height: number;
-  sideMargin: number;
-  backgroundColor: number;
-  backgroundAlpha: number;
-  strokeWidth: number;
-  strokeAlpha: number;
-  labelOffsetY: number;
-  labelFontSize: string;
-  labelColor: string;
-}
-
-// Баннер старта фазы 2.
-export interface Phase2BannerConfig {
-  text: string;
+// Баннер смены ступени сложности.
+export interface PhaseBannerConfig {
   fontSize: string;
   color: string;
   shadowOffsetY: number;
@@ -67,6 +68,24 @@ export interface Phase2BannerConfig {
   fadeDelayMs: number;
   fadeDurationMs: number;
   fadeOffsetY: number;
+}
+
+// Ступень сложности: отрезок уровней со своими правилами и давлением.
+export interface PhaseConfig {
+  startLevel: number;
+  endLevel: number;
+  // Сколько попаданий подряд нужно, чтобы закрыть уровень (серия раундов).
+  hitsPerLevel: number;
+  candidateCount: number;
+  radiusMultiplier: number;
+  // Скорость кругов в начале и в конце фазы, px/с.
+  speedFrom: number;
+  speedTo: number;
+  // Отличие оттенка в начале и в конце фазы: меньше — сложнее.
+  deltaFrom: number;
+  deltaTo: number;
+  // Попытки восстанавливаются при входе в фазу.
+  lives: number;
 }
 
 // Длительности и амплитуды анимаций сцены.
@@ -81,21 +100,11 @@ export interface AnimationsConfig {
 
 export interface GameConfig {
   // Геймплей
-  totalLevels: number;
-  // Сколько попаданий подряд нужно, чтобы закрыть уровень (серия раундов).
-  hitsPerLevel: number;
-  candidateCount: number;
+  // Радиус круга-кандидата до применения множителя фазы.
   candidateRadius: number;
-  baseSpeed: number;
-  speedPerLevel: number;
-  maxDelta: number;
-  minDelta: number;
   playfield: { left: number; right: number; top: number; bottom: number };
-  // Сколько миллисекунд в секунде — для перевода секунд из конфига в мс.
-  msPerSecond: number;
-
-  // Попытки
-  maxWrongAttempts: number;
+  // Фазы идут по порядку: totalLevels — endLevel последней фазы.
+  phases: PhaseConfig[];
 
   // Фидбек на действия игрока
   feedback: {
@@ -112,14 +121,6 @@ export interface GameConfig {
 
   // Звуковые эффекты
   audio: AudioConfig;
-
-  // Фазы
-  phase2Trigger: 'level' | 'time';
-  phase2Level: number;
-  phase2Time: number;
-  phase2SpeedMultiplier: number;
-  phase2RadiusMultiplier: number;
-  phase2ExtraCandidates: number;
 
   // Интерфейс
   theme: ThemeConfig;
@@ -149,8 +150,7 @@ export interface GameConfig {
   hint: { text: string; y: number; fontSize: string; color: string };
   levelText: { x: number; y: number; fontSize: string; color: string };
   hud: HudConfig;
-  phaseBar: PhaseBarConfig;
-  phase2Banner: Phase2BannerConfig;
+  phaseBanner: PhaseBannerConfig;
   animations: AnimationsConfig;
   startScreen: {
     title: string;
@@ -224,21 +224,51 @@ export interface GameConfig {
 export function createGame(parent: string): Phaser.Game {
   const gameConfig: GameConfig = {
     // Геймплей
-    totalLevels: 10,
-    hitsPerLevel: 3,
-    candidateCount: 4,
     candidateRadius: 35,
-    baseSpeed: 85,
-    speedPerLevel: 15,
-    maxDelta: 0.2,
-    minDelta: 0.05,
     // Границы поля — край круга: центры двигаются в пределах top/radius … bottom/radius.
     // top ниже панели эталона (её низ = target.y + 10 + panelHeight / 2), bottom — над полосой фазы.
-    playfield: { left: 45, right: 915, top: 244, bottom: 592 },
-    msPerSecond: 1000,
+    playfield: { left: 45, right: 915, top: 244, bottom: 622 },
 
-    // Попытки
-    maxWrongAttempts: 3,
+    // Ступени сложности: 1 — освоение цикла, 2 — давление, 3 — комбинация знакомого.
+    phases: [
+      {
+        startLevel: 1,
+        endLevel: 5,
+        hitsPerLevel: 3,
+        candidateCount: 4,
+        radiusMultiplier: 1,
+        speedFrom: 85,
+        speedTo: 105,
+        deltaFrom: 0.3,
+        deltaTo: 0.16,
+        lives: 3,
+      },
+      {
+        startLevel: 6,
+        endLevel: 10,
+        hitsPerLevel: 4,
+        candidateCount: 6,
+        // Круги остаются крупными: мельчают заметно слабее, чем в первой версии.
+        radiusMultiplier: 0.95,
+        speedFrom: 105,
+        speedTo: 130,
+        deltaFrom: 0.14,
+        deltaTo: 0.09,
+        lives: 3,
+      },
+      {
+        startLevel: 11,
+        endLevel: 15,
+        hitsPerLevel: 5,
+        candidateCount: 7,
+        radiusMultiplier: 0.9,
+        speedFrom: 135,
+        speedTo: 160,
+        deltaFrom: 0.08,
+        deltaTo: 0.055,
+        lives: 3,
+      },
+    ],
 
     // Фидбек на действия игрока
     feedback: {
@@ -307,15 +337,6 @@ export function createGame(parent: string): Phaser.Game {
       },
     },
 
-    // Фазы
-    // 'level' — фаза 2 начинается с уровня phase2Level, 'time' — через phase2Time секунд.
-    phase2Trigger: 'level',
-    phase2Level: 5,
-    phase2Time: 30,
-    phase2SpeedMultiplier: 1.2,
-    phase2RadiusMultiplier: 0.8,
-    phase2ExtraCandidates: 2,
-
     // Интерфейс
     theme: {
       backgroundTop: 0x1e1b4b,
@@ -372,14 +393,28 @@ export function createGame(parent: string): Phaser.Game {
     },
     hud: {
       offsetY: 10,
-      pillHeight: 44,
-      levelPillWidth: 320,
+      // Выше обычной плашки: две строки текста.
+      pillHeight: 56,
+      levelPillWidth: 230,
       livesPillWidth: 200,
       panelAlpha: 0.55,
       panelRadius: 22,
       panelStrokeAlpha: 0.2,
-      levelTextOffsetX: 46,
-      levelFontSize: '17px',
+      levelTextOffsetX: 18,
+      difficultyFontSize: '12px',
+      difficultyColor: '#a5b4fc',
+      difficultyLetterSpacing: 1.5,
+      difficultyOffsetY: -11,
+      levelFontSize: '18px',
+      levelRowOffsetY: 9,
+      levelTotalFontSize: '14px',
+      levelTotalColor: '#94a3b8',
+      levelTotalGap: 5,
+      seriesPipRadius: 4,
+      seriesPipSpacing: 12,
+      seriesPipColor: 0x818cf8,
+      seriesPipEmptyAlpha: 0.32,
+      seriesPipRightOffsetX: 16,
       livesLabelText: 'Попытки:',
       livesLabelOffsetX: 18,
       livesLabelFontSize: '18px',
@@ -388,20 +423,7 @@ export function createGame(parent: string): Phaser.Game {
       heartsSize: 22,
       heartsSpacing: 24,
     },
-    phaseBar: {
-      bottomMargin: 16,
-      height: 10,
-      sideMargin: 24,
-      backgroundColor: 0x1e293b,
-      backgroundAlpha: 0.85,
-      strokeWidth: 1,
-      strokeAlpha: 0.25,
-      labelOffsetY: 18,
-      labelFontSize: '16px',
-      labelColor: '#a5b4fc',
-    },
-    phase2Banner: {
-      text: 'ФАЗА 2 НАЧАЛАСЬ!',
+    phaseBanner: {
       fontSize: '48px',
       color: '#fbbf24',
       shadowOffsetY: 6,
@@ -430,7 +452,7 @@ export function createGame(parent: string): Phaser.Game {
       subtitleY: 212,
       subtitleFontSize: '22px',
       subtitleColor: '#cbd5e1',
-      rules: 'Найди круг, совпадающий по цвету с эталоном.\n3 попадания закрывают уровень, всего 10 уровней.\nОттенки всё ближе, круги всё быстрее. Ошибок всего 3.',
+      rules: 'Найди круг, совпадающий по цвету с эталоном.\n15 уровней и 3 ступени сложности: от 3 до 10 попаданий.\nОттенки всё ближе, круги всё быстрее.\nОшибок всего 3 на одну сложность.',
       rulesY: 330,
       rulesFontSize: '19px',
       rulesColor: '#a5b4fc',
