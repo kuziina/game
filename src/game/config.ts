@@ -20,6 +20,65 @@ export interface ThemeConfig {
   heartEmpty: string;
 }
 
+// Верхняя панель: уровень, серия и попытки.
+export interface HudConfig {
+  offsetY: number;
+  pillHeight: number;
+  levelPillWidth: number;
+  livesPillWidth: number;
+  panelAlpha: number;
+  panelRadius: number;
+  panelStrokeAlpha: number;
+  levelTextOffsetX: number;
+  levelFontSize: string;
+  livesLabelText: string;
+  livesLabelOffsetX: number;
+  livesLabelFontSize: string;
+  heartsOffsetX: number;
+  heartsOffsetY: number;
+  heartsSize: number;
+  heartsSpacing: number;
+}
+
+// Полоса прогресса до фазы 2.
+export interface PhaseBarConfig {
+  bottomMargin: number;
+  height: number;
+  sideMargin: number;
+  backgroundColor: number;
+  backgroundAlpha: number;
+  strokeWidth: number;
+  strokeAlpha: number;
+  labelOffsetY: number;
+  labelFontSize: string;
+  labelColor: string;
+}
+
+// Баннер старта фазы 2.
+export interface Phase2BannerConfig {
+  text: string;
+  fontSize: string;
+  color: string;
+  shadowOffsetY: number;
+  shadowColor: string;
+  shadowBlur: number;
+  initialScale: number;
+  scaleInDurationMs: number;
+  fadeDelayMs: number;
+  fadeDurationMs: number;
+  fadeOffsetY: number;
+}
+
+// Длительности и амплитуды анимаций сцены.
+export interface AnimationsConfig {
+  glowPulseScale: number;
+  glowPulseDurationMs: number;
+  candidateFadeInDurationMs: number;
+  candidateFadeInStaggerMs: number;
+  heartsPulseScale: number;
+  heartsPulseDurationMs: number;
+}
+
 export interface GameConfig {
   // Геймплей
   totalLevels: number;
@@ -32,6 +91,8 @@ export interface GameConfig {
   maxDelta: number;
   minDelta: number;
   playfield: { left: number; right: number; top: number; bottom: number };
+  // Сколько миллисекунд в секунде — для перевода секунд из конфига в мс.
+  msPerSecond: number;
 
   // Попытки
   maxWrongAttempts: number;
@@ -64,16 +125,33 @@ export interface GameConfig {
   theme: ThemeConfig;
   fontFamily: string;
   iconFontFamily: string;
-  title: { text: string; y: number; fontSize: string; color: string };
+  title: {
+    text: string;
+    y: number;
+    fontSize: string;
+    color: string;
+    shadowOffsetX: number;
+    shadowOffsetY: number;
+    shadowColor: string;
+    shadowBlur: number;
+  };
   target: {
     y: number;
     radius: number;
     color: number;
     panelWidth: number;
     panelHeight: number;
+    panelOffsetY: number;
+    strokeWidth: number;
+    strokeColor: number;
+    strokeAlpha: number;
   };
   hint: { text: string; y: number; fontSize: string; color: string };
   levelText: { x: number; y: number; fontSize: string; color: string };
+  hud: HudConfig;
+  phaseBar: PhaseBarConfig;
+  phase2Banner: Phase2BannerConfig;
+  animations: AnimationsConfig;
   startScreen: {
     title: string;
     titleY: number;
@@ -157,6 +235,7 @@ export function createGame(parent: string): Phaser.Game {
     // Границы поля — край круга: центры двигаются в пределах top/radius … bottom/radius.
     // top ниже панели эталона (её низ = target.y + 10 + panelHeight / 2), bottom — над полосой фазы.
     playfield: { left: 45, right: 915, top: 244, bottom: 592 },
+    msPerSecond: 1000,
 
     // Попытки
     maxWrongAttempts: 3,
@@ -261,15 +340,23 @@ export function createGame(parent: string): Phaser.Game {
       y: 34,
       fontSize: '30px',
       color: '#ffffff',
+      shadowOffsetX: 0,
+      shadowOffsetY: 6,
+      shadowColor: '#312e81',
+      shadowBlur: 18,
     },
     target: {
       y: 140,
       radius: 46,
       color: 0xffffff,
-      // Размеры панели вокруг эталона: блок растёт от центра y + 10.
-      // Верх панели = y + 10 - panelHeight / 2, низ = y + 10 + panelHeight / 2.
+      // Размеры панели вокруг эталона: блок растёт от центра y + panelOffsetY.
+      // Верх панели = y + panelOffsetY - panelHeight / 2, низ = y + panelOffsetY + panelHeight / 2.
       panelWidth: 570,
       panelHeight: 168,
+      panelOffsetY: 10,
+      strokeWidth: 3,
+      strokeColor: 0xffffff,
+      strokeAlpha: 0.35,
     },
     hint: {
       text: 'Кликни по кругу, который совпадает с эталоном',
@@ -282,6 +369,57 @@ export function createGame(parent: string): Phaser.Game {
       y: 20,
       fontSize: '20px',
       color: '#f1f5f9',
+    },
+    hud: {
+      offsetY: 10,
+      pillHeight: 44,
+      levelPillWidth: 320,
+      livesPillWidth: 200,
+      panelAlpha: 0.55,
+      panelRadius: 22,
+      panelStrokeAlpha: 0.2,
+      levelTextOffsetX: 46,
+      levelFontSize: '17px',
+      livesLabelText: 'Попытки:',
+      livesLabelOffsetX: 18,
+      livesLabelFontSize: '18px',
+      heartsOffsetX: 34,
+      heartsOffsetY: 3,
+      heartsSize: 22,
+      heartsSpacing: 24,
+    },
+    phaseBar: {
+      bottomMargin: 16,
+      height: 10,
+      sideMargin: 24,
+      backgroundColor: 0x1e293b,
+      backgroundAlpha: 0.85,
+      strokeWidth: 1,
+      strokeAlpha: 0.25,
+      labelOffsetY: 18,
+      labelFontSize: '16px',
+      labelColor: '#a5b4fc',
+    },
+    phase2Banner: {
+      text: 'ФАЗА 2 НАЧАЛАСЬ!',
+      fontSize: '48px',
+      color: '#fbbf24',
+      shadowOffsetY: 6,
+      shadowColor: '#7c2d12',
+      shadowBlur: 20,
+      initialScale: 0.8,
+      scaleInDurationMs: 320,
+      fadeDelayMs: 900,
+      fadeDurationMs: 1200,
+      fadeOffsetY: 40,
+    },
+    animations: {
+      glowPulseScale: 1.1,
+      glowPulseDurationMs: 2400,
+      candidateFadeInDurationMs: 220,
+      candidateFadeInStaggerMs: 45,
+      heartsPulseScale: 1.15,
+      heartsPulseDurationMs: 250,
     },
     startScreen: {
       title: 'НАЙДИ ОТТЕНОК',

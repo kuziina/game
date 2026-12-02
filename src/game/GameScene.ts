@@ -11,9 +11,6 @@ import { HeartsDisplay } from './ui/HeartsDisplay';
 
 type GameState = 'menu' | 'playing' | 'paused' | 'won' | 'lost';
 
-// Отступ полосы фазы от нижнего края сцены: полоса должна быть видна полностью.
-const PHASE_BAR_BOTTOM_MARGIN = 16;
-
 export class GameScene extends Phaser.Scene {
   private readonly gameConfig: GameConfig;
   private candidates: Candidate[] = [];
@@ -27,7 +24,8 @@ export class GameScene extends Phaser.Scene {
   // Сколько раундов текущего уровня уже закрыто попаданиями.
   private hitsInLevel = 0;
   private phase = 1;
-  private lives = 3;
+  // Инициализируется в resetState из maxWrongAttempts.
+  private lives = 0;
   private firstClickSent = false;
   private lastResult: 'win' | 'lose' | null = null;
   private lastLevel = 1;
@@ -63,7 +61,8 @@ export class GameScene extends Phaser.Scene {
     this.lastResult = null;
 
     const { width, height } = this.scale;
-    const { fontFamily, title, target, hint, levelText, theme } = this.gameConfig;
+    const { fontFamily, title, target, hint, levelText, theme, hud, phaseBar, animations } =
+      this.gameConfig;
 
     addBackdrop(this, width, height, {
       top: theme.backgroundTop,
@@ -80,10 +79,10 @@ export class GameScene extends Phaser.Scene {
       })
       .setOrigin(0.5)
       .setDepth(2)
-      .setShadow(0, 6, '#312e81', 18, true, true);
+      .setShadow(title.shadowOffsetX, title.shadowOffsetY, title.shadowColor, title.shadowBlur, true, true);
 
     // Панель эталона привязана к target.y, чтобы блок двигался целиком.
-    addPanel(this, width / 2, target.y + 10, target.panelWidth, target.panelHeight, {
+    addPanel(this, width / 2, target.y + target.panelOffsetY, target.panelWidth, target.panelHeight, {
       color: theme.panel,
       alpha: theme.panelAlpha,
       radius: theme.panelRadius,
@@ -97,8 +96,8 @@ export class GameScene extends Phaser.Scene {
     }
     this.tweens.add({
       targets: glow,
-      scale: 1.1,
-      duration: 2400,
+      scale: animations.glowPulseScale,
+      duration: animations.glowPulseDurationMs,
       yoyo: true,
       repeat: -1,
       ease: 'Sine.easeInOut',
@@ -107,7 +106,7 @@ export class GameScene extends Phaser.Scene {
     this.target = this.add
       .circle(width / 2, target.y, target.radius, target.color)
       .setDepth(2)
-      .setStrokeStyle(3, 0xffffff, 0.35);
+      .setStrokeStyle(target.strokeWidth, target.strokeColor, target.strokeAlpha);
 
     this.add
       .text(width / 2, hint.y, hint.text, {
@@ -118,46 +117,53 @@ export class GameScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(2);
 
-    const hudY = levelText.y + 10;
+    const hudY = levelText.y + hud.offsetY;
     // Плашка шире: в ней теперь и уровень, и счётчик серии.
-    const levelPillWidth = 320;
-    const livesPillWidth = 200;
+    const levelPillWidth = hud.levelPillWidth;
+    const livesPillWidth = hud.livesPillWidth;
     const levelPillLeft = levelText.x;
     const hudPanel = {
       color: theme.panel,
-      alpha: 0.55,
-      radius: 22,
+      alpha: hud.panelAlpha,
+      radius: hud.panelRadius,
       strokeColor: theme.panelStroke,
-      strokeAlpha: 0.2,
+      strokeAlpha: hud.panelStrokeAlpha,
     };
 
-    addPanel(this, levelPillLeft + levelPillWidth / 2, hudY, levelPillWidth, 44, hudPanel).setDepth(1);
+    addPanel(
+      this,
+      levelPillLeft + levelPillWidth / 2,
+      hudY,
+      levelPillWidth,
+      hud.pillHeight,
+      hudPanel,
+    ).setDepth(1);
 
     this.levelText = this.add
-      .text(levelPillLeft + 46, hudY, '', {
+      .text(levelPillLeft + hud.levelTextOffsetX, hudY, '', {
         fontFamily,
-        fontSize: '17px',
+        fontSize: hud.levelFontSize,
         color: levelText.color,
       })
       .setOrigin(0, 0.5)
       .setDepth(2);
 
     const livesCenterX = width - levelText.x - livesPillWidth / 2;
-    addPanel(this, livesCenterX, hudY, livesPillWidth, 44, hudPanel).setDepth(1);
+    addPanel(this, livesCenterX, hudY, livesPillWidth, hud.pillHeight, hudPanel).setDepth(1);
 
     this.add
-      .text(livesCenterX - livesPillWidth / 2 + 18, hudY, 'Попытки:', {
+      .text(livesCenterX - livesPillWidth / 2 + hud.livesLabelOffsetX, hudY, hud.livesLabelText, {
         fontFamily,
-        fontSize: '18px',
+        fontSize: hud.livesLabelFontSize,
         color: levelText.color,
       })
       .setOrigin(0, 0.5)
       .setDepth(2);
 
-    this.hearts = new HeartsDisplay(this, livesCenterX + 34, hudY + 3, {
+    this.hearts = new HeartsDisplay(this, livesCenterX + hud.heartsOffsetX, hudY + hud.heartsOffsetY, {
       max: this.gameConfig.maxWrongAttempts,
-      size: 22,
-      spacing: 24,
+      size: hud.heartsSize,
+      spacing: hud.heartsSpacing,
       filledColor: theme.heart,
       emptyColor: theme.heartEmpty,
       iconFontFamily: this.gameConfig.iconFontFamily,
@@ -172,16 +178,16 @@ export class GameScene extends Phaser.Scene {
 
     this.pauseMenu = new PauseMenu(this, this.gameConfig, () => this.scene.start('MenuScene'));
 
-    const barY = height - PHASE_BAR_BOTTOM_MARGIN;
-    const barHeight = 10;
-    const barWidth = width - 48;
+    const barY = height - phaseBar.bottomMargin;
+    const barHeight = phaseBar.height;
+    const barWidth = width - phaseBar.sideMargin * 2;
     const barX = (width - barWidth) / 2;
     this.phaseBar = { x: barX, y: barY, width: barWidth, height: barHeight };
 
     this.phaseBarBg = this.add.graphics().setDepth(2);
-    this.phaseBarBg.fillStyle(0x1e293b, 0.85);
+    this.phaseBarBg.fillStyle(phaseBar.backgroundColor, phaseBar.backgroundAlpha);
     this.phaseBarBg.fillRoundedRect(barX, barY - barHeight / 2, barWidth, barHeight, barHeight / 2);
-    this.phaseBarBg.lineStyle(1, theme.panelStroke, 0.25);
+    this.phaseBarBg.lineStyle(phaseBar.strokeWidth, theme.panelStroke, phaseBar.strokeAlpha);
     this.phaseBarBg.strokeRoundedRect(
       barX,
       barY - barHeight / 2,
@@ -193,10 +199,10 @@ export class GameScene extends Phaser.Scene {
     this.phaseBarFill = this.add.graphics().setDepth(3);
 
     this.phaseTimerText = this.add
-      .text(width / 2, barY - 18, '', {
+      .text(width / 2, barY - phaseBar.labelOffsetY, '', {
         fontFamily,
-        fontSize: '16px',
-        color: '#a5b4fc',
+        fontSize: phaseBar.labelFontSize,
+        color: phaseBar.labelColor,
       })
       .setOrigin(0.5)
       .setDepth(2);
@@ -223,7 +229,7 @@ export class GameScene extends Phaser.Scene {
     this.hitsInLevel = 0;
     this.phase = 1;
     this.lives = this.gameConfig.maxWrongAttempts;
-    this.phase2Timer = this.gameConfig.phase2Time * 1000;
+    this.phase2Timer = this.gameConfig.phase2Time * this.gameConfig.msPerSecond;
     this.inputLocked = false;
     this.state = 'playing';
     // Таймеры сцены не сбрасываются при shutdown, поэтому снимаем паузу явно.
@@ -305,8 +311,8 @@ export class GameScene extends Phaser.Scene {
       this.tweens.add({
         targets: candidate.shape,
         alpha: 1,
-        duration: 220,
-        delay: i * 45,
+        duration: this.gameConfig.animations.candidateFadeInDurationMs,
+        delay: i * this.gameConfig.animations.candidateFadeInStaggerMs,
         ease: 'Sine.easeOut',
       });
 
@@ -329,9 +335,9 @@ export class GameScene extends Phaser.Scene {
     let label: string;
 
     if (phase2Trigger === 'time') {
-      const total = phase2Time * 1000;
+      const total = phase2Time * this.gameConfig.msPerSecond;
       ratio = total > 0 ? Math.max(0, this.phase2Timer / total) : 0;
-      label = `До фазы 2: ${Math.ceil(this.phase2Timer / 1000)}с`;
+      label = `До фазы 2: ${Math.ceil(this.phase2Timer / this.gameConfig.msPerSecond)}с`;
     } else {
       ratio = Math.min(1, (this.level - 1) / (phase2Level - 1));
       label = `До фазы 2: ${phase2Level - this.level} ур.`;
@@ -361,31 +367,32 @@ export class GameScene extends Phaser.Scene {
 
     this.startRound();
 
+    const bannerConfig = this.gameConfig.phase2Banner;
     const banner = this.add
-      .text(this.scale.width / 2, this.scale.height / 2, 'ФАЗА 2 НАЧАЛАСЬ!', {
+      .text(this.scale.width / 2, this.scale.height / 2, bannerConfig.text, {
         fontFamily: this.gameConfig.fontFamily,
-        fontSize: '48px',
-        color: '#fbbf24',
+        fontSize: bannerConfig.fontSize,
+        color: bannerConfig.color,
         fontStyle: 'bold',
       })
       .setOrigin(0.5)
       .setDepth(10)
-      .setShadow(0, 6, '#7c2d12', 20, true, true);
-    banner.setScale(0.8);
+      .setShadow(0, bannerConfig.shadowOffsetY, bannerConfig.shadowColor, bannerConfig.shadowBlur, true, true);
+    banner.setScale(bannerConfig.initialScale);
 
     this.tweens.add({
       targets: banner,
       scale: 1,
-      duration: 320,
+      duration: bannerConfig.scaleInDurationMs,
       ease: 'Back.easeOut',
     });
 
     this.tweens.add({
       targets: banner,
       alpha: 0,
-      y: this.scale.height / 2 - 40,
-      delay: 900,
-      duration: 1200,
+      y: this.scale.height / 2 - bannerConfig.fadeOffsetY,
+      delay: bannerConfig.fadeDelayMs,
+      duration: bannerConfig.fadeDurationMs,
       ease: 'Sine.easeInOut',
       onComplete: () => banner.destroy(),
     });
@@ -493,8 +500,8 @@ export class GameScene extends Phaser.Scene {
 
     this.tweens.add({
       targets: this.hearts,
-      scale: { from: 1.15, to: 1 },
-      duration: 250,
+      scale: { from: this.gameConfig.animations.heartsPulseScale, to: 1 },
+      duration: this.gameConfig.animations.heartsPulseDurationMs,
       ease: 'Sine.easeOut',
     });
   }
