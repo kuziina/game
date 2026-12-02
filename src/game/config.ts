@@ -70,6 +70,8 @@ export interface HudConfig {
   heartsOffsetY: number;
   heartsSize: number;
   heartsSpacing: number;
+  // Внутренний отступ иконки сердца: защищает верх глифа от обрезки.
+  heartsPadding: number;
 }
 
 // Баннер смены ступени сложности.
@@ -84,6 +86,59 @@ export interface PhaseBannerConfig {
   fadeDelayMs: number;
   fadeDurationMs: number;
   fadeOffsetY: number;
+}
+
+// Награда, которую игрок выбирает при переходе на следующую ступень сложности.
+export type RewardId = 'extraLife' | 'slowDown' | 'hint';
+
+export interface RewardOptionConfig {
+  id: RewardId;
+  // Иконка Material Icons вместо длинного описания.
+  icon: string;
+  title: string;
+  // Цвет карточки: награды визуально различаются.
+  color: number;
+  hoverColor: number;
+}
+
+// Экран выбора награды между ступенями сложности.
+export interface RewardScreenConfig {
+  title: string;
+  subtitle: string;
+  panelWidth: number;
+  panelHeight: number;
+  // Иконка-трофей над заголовком.
+  headerIcon: string;
+  headerIconFontSize: string;
+  headerIconOffsetY: number;
+  titleOffsetY: number;
+  titleFontSize: string;
+  subtitleOffsetY: number;
+  subtitleFontSize: string;
+  cardsOffsetY: number;
+  cardWidth: number;
+  cardHeight: number;
+  cardGap: number;
+  cardRadius: number;
+  // Иконка награды на карточке.
+  iconFontSize: string;
+  iconOffsetY: number;
+  // Поправка под метрики Material Icons: глиф смещён относительно центра текстового блока.
+  iconTextOffsetY: number;
+  // Внутренний отступ текста: не даёт обрезать верх глифа по границам канваса.
+  iconTextPadding: number;
+  cardTitleFontSize: string;
+  cardTitleOffsetY: number;
+  // Эффекты наград: сколько даёт каждая.
+  extraLives: number;
+  speedMultiplier: number;
+  hintCharges: number;
+  // Длительность подсветки верного круга и её цвет.
+  hintDurationMs: number;
+  hintColor: number;
+  // Подпись в HUD, пока у игрока есть неиспользованная подсказка.
+  hintPrompt: string;
+  options: RewardOptionConfig[];
 }
 
 // Ступень сложности: отрезок уровней со своими правилами и давлением.
@@ -169,6 +224,7 @@ export interface GameConfig {
   levelText: { x: number; y: number; fontSize: string; color: string };
   hud: HudConfig;
   phaseBanner: PhaseBannerConfig;
+  rewardScreen: RewardScreenConfig;
   animations: AnimationsConfig;
   startScreen: {
     title: string;
@@ -452,10 +508,12 @@ export function createGame(parent: string): Phaser.Game {
       livesLabelText: 'Попытки:',
       livesLabelOffsetX: 18,
       livesLabelFontSize: '18px',
+      // Ряд сердец растёт вправо: место под бонусные попытки уже учтено.
       heartsOffsetX: 34,
       heartsOffsetY: 3,
-      heartsSize: 22,
-      heartsSpacing: 24,
+      heartsSize: 20,
+      heartsSpacing: 18,
+      heartsPadding: 6,
     },
     phaseBanner: {
       fontSize: '48px',
@@ -468,6 +526,59 @@ export function createGame(parent: string): Phaser.Game {
       fadeDelayMs: 900,
       fadeDurationMs: 1200,
       fadeOffsetY: 40,
+    },
+    rewardScreen: {
+      title: 'СТУПЕНЬ ПРОЙДЕНА',
+      subtitle: 'Выбери награду',
+      panelWidth: 700,
+      panelHeight: 330,
+      headerIcon: 'emoji_events',
+      headerIconFontSize: '34px',
+      headerIconOffsetY: -138,
+      titleOffsetY: -96,
+      titleFontSize: '32px',
+      subtitleOffsetY: -60,
+      subtitleFontSize: '16px',
+      cardsOffsetY: 48,
+      cardWidth: 180,
+      cardHeight: 168,
+      cardGap: 26,
+      cardRadius: 20,
+      iconFontSize: '50px',
+      iconOffsetY: -20,
+      iconTextOffsetY: 0,
+      iconTextPadding: 8,
+      cardTitleFontSize: '18px',
+      cardTitleOffsetY: 50,
+      extraLives: 1,
+      speedMultiplier: 0.9,
+      hintCharges: 1,
+      hintDurationMs: 2500,
+      hintColor: 0xfbbf24,
+      hintPrompt: 'H — подсказка',
+      options: [
+        {
+          id: 'extraLife',
+          icon: 'favorite',
+          title: '+1 попытка',
+          color: 0xf43f5e,
+          hoverColor: 0xfb7185,
+        },
+        {
+          id: 'slowDown',
+          icon: 'speed',
+          title: '−10% скорость',
+          color: 0x06b6d4,
+          hoverColor: 0x22d3ee,
+        },
+        {
+          id: 'hint',
+          icon: 'lightbulb',
+          title: 'Подсказка',
+          color: 0xf59e0b,
+          hoverColor: 0xfbbf24,
+        },
+      ],
     },
     animations: {
       glowPulseScale: 1.1,

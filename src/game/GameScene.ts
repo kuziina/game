@@ -1,15 +1,16 @@
 import Phaser from 'phaser';
-import type { GameConfig, PhaseConfig } from './config';
+import type { GameConfig, PhaseConfig, RewardId } from './config';
 import { randomHsl, hslToColor, shiftHsl } from './utils/color';
 import { getGameAudio, type GameAudio } from './utils/audio';
 import { Candidate } from './objects/Candidate';
 import { createAttemptId, getPlayerId, track } from './utils/analytics';
 import { PauseMenu } from './ui/PauseMenu';
 import { ResultMenu } from './ui/ResultMenu';
+import { RewardMenu } from './ui/RewardMenu';
 import { addBackdrop, addGlow, addPanel } from './ui/visuals';
 import { HeartsDisplay } from './ui/HeartsDisplay';
 
-type GameState = 'menu' | 'playing' | 'paused' | 'won' | 'lost';
+type GameState = 'menu' | 'playing' | 'paused' | 'reward' | 'won' | 'lost';
 
 export class GameScene extends Phaser.Scene {
   private readonly gameConfig: GameConfig;
@@ -46,7 +47,19 @@ export class GameScene extends Phaser.Scene {
   private playerId = '';
   private attemptId = '';
   private pauseMenu!: PauseMenu;
+  private rewardMenu!: RewardMenu;
+  private hintPrompt!: Phaser.GameObjects.Text;
   private audio!: GameAudio;
+
+  // Накопленные награды, выбранные между ступенями сложности.
+  private bonusLives = 0;
+  private speedMultiplier = 1;
+  private hintCharges = 0;
+  // Подсказка подсвечивает верный круг, пока он не сменится новым раундом.
+  private hintTarget: Candidate | null = null;
+  private hintRing: Phaser.GameObjects.Arc | null = null;
+  // Фаза, в которую игрок перейдёт после выбора награды.
+  private pendingPhase = 1;
 
   constructor(gameConfig: GameConfig) {
     super('GameScene');
@@ -205,6 +218,17 @@ export class GameScene extends Phaser.Scene {
       .setAlpha(0.9)
       .setVisible(false);
 
+    // Подпись о доступной подсказке: видна, пока у игрока есть заряд.
+    this.hintPrompt = this.add
+      .text(width / 2, height - hud.timerBarBottomOffsetY - 24, '', {
+        fontFamily,
+        fontSize: '14px',
+        color: theme.accentText,
+      })
+      .setOrigin(0.5)
+      .setDepth(3)
+      .setVisible(false);
+
     const livesCenterX = width - levelText.x - livesPillWidth / 2;
     addPanel(this, livesCenterX, hudY, livesPillWidth, hud.pillHeight, hudPanel).setDepth(1);
 
@@ -221,6 +245,7 @@ export class GameScene extends Phaser.Scene {
       max: this.getMaxLives(),
       size: hud.heartsSize,
       spacing: hud.heartsSpacing,
+      padding: hud.heartsPadding,
       filledColor: theme.heart,
       emptyColor: theme.heartEmpty,
       iconFontFamily: this.gameConfig.iconFontFamily,
@@ -233,10 +258,13 @@ export class GameScene extends Phaser.Scene {
       () => this.scene.start('MenuScene'),
     );
 
+    this.rewardMenu = new RewardMenu(this, this.gameConfig, (reward) => this.applyReward(reward));
+
     this.pauseMenu = new PauseMenu(this, this.gameConfig, () => this.scene.start('MenuScene'));
 
     this.input.keyboard?.on('keydown-ESC', () => this.togglePause());
     this.input.keyboard?.on('keydown-M', () => this.audio.toggleMute());
+    this.input.keyboard?.on('keydown-H', () => this.useHint());
 
     // Звук в браузере доступен только после действия пользователя:
     // разблокируем синтезатор на первом клике или нажатии клавиши.
@@ -257,6 +285,13 @@ export class GameScene extends Phaser.Scene {
     this.level = 1;
     this.hitsInLevel = 0;
     this.lives = this.getPhase().lives;
+    // Награды действуют в рамках одной попытки и сбрасываются при рестарте.
+    this.bonusLives = 0;
+    this.speedMultiplier = 1;
+    this.hintCharges = 0;
+    this.hintTarget = null;
+    this.hintRing = null;
+    this.pendingPhase = 1;
     this.roundTimeLimitMs = 0;
     this.roundTimeLeftMs = 0;
     this.inputLocked = false;
@@ -282,18 +317,29 @@ export class GameScene extends Phaser.Scene {
 
     const phase = this.getPhase();
     const progress = this.getPhaseProgress();
-    const speed = Phaser.Math.Linear(phase.speedFrom, phase.speedTo, progress);
+    // Награда «−10% скорость» замедляет круги до конца попытки.
+    const speed = Phaser.Math.Linear(phase.speedFrom, phase.speedTo, progress) * this.speedMultiplier;
     const { playfield, candidateRadius } = this.gameConfig;
     const radius = candidateRadius * phase.radiusMultiplier;
 
     for (const candidate of this.candidates) {
       candidate.update(delta, speed, playfield, radius);
     }
+
+    // Кольцо подсказки следует за верным кругом, пока тот существует.
+    if (this.hintRing && this.hintTarget) {
+      if (!this.hintTarget.shape.active) {
+        this.clearHint();
+      } else {
+        this.hintRing.setPosition(this.hintTarget.shape.x, this.hintTarget.shape.y);
+      }
+    }
   }
 
   // Раунд: тот же уровень, но новый набор цветов и позиций.
   private startRound(): void {
     this.state = 'playing';
+    this.clearHint();
 
     for (const candidate of this.candidates) {
       candidate.destroy();
@@ -306,6 +352,7 @@ export class GameScene extends Phaser.Scene {
     const count = phase.candidateCount;
     this.updateHud();
     this.updateLivesText();
+    this.updateHintPrompt();
     this.startRoundTimer(phase);
 
     const base = randomHsl();
@@ -384,7 +431,10 @@ export class GameScene extends Phaser.Scene {
 
   // Вход в новую ступень сложности: попытки восстанавливаются, баннер объявляет смену правил.
   private enterPhase(phaseNumber: number): void {
-    this.lives = this.gameConfig.phases[phaseNumber - 1].lives;
+    // Бонусные попытки из наград добавляются к штатному запасу ступени.
+    this.lives = this.gameConfig.phases[phaseNumber - 1].lives + this.bonusLives;
+    this.hearts.setMax(this.getMaxLives() + this.bonusLives);
+    this.updateHeartsPosition();
     this.audio.play('phase');
 
     track('phase_start', {
@@ -488,6 +538,8 @@ export class GameScene extends Phaser.Scene {
   private handleCorrect(candidate: Candidate): void {
     const { feedback } = this.gameConfig;
 
+    // Верный круг найден — подсветка подсказки больше не нужна.
+    this.clearHint();
     this.hitsInLevel += 1;
 
     track('attempt_win', {
@@ -530,12 +582,97 @@ export class GameScene extends Phaser.Scene {
     this.level += 1;
     this.hitsInLevel = 0;
 
-    // Переход мог сменить фазу — тогда объявляем её и восстанавливаем попытки.
+    // Переход мог сменить фазу — тогда сначала предлагаем награду,
+    // а объявление новой ступени происходит после выбора.
     if (this.getPhaseNumber() > previousPhase) {
-      this.enterPhase(this.getPhaseNumber());
+      this.showRewardScreen(this.getPhaseNumber());
     } else {
       this.startRound();
     }
+  }
+
+  /** Между ступенями: игра замирает, игрок выбирает одну награду. */
+  private showRewardScreen(nextPhase: number): void {
+    this.state = 'reward';
+    this.pendingPhase = nextPhase;
+    this.stopRoundTimer();
+    this.setCandidatesInputEnabled(false);
+    this.hintPrompt.setVisible(false);
+    this.rewardMenu.show();
+  }
+
+  /** Применение выбранной награды и переход в следующую ступень. */
+  private applyReward(reward: RewardId): void {
+    const { rewardScreen } = this.gameConfig;
+
+    if (reward === 'extraLife') {
+      this.bonusLives += rewardScreen.extraLives;
+    } else if (reward === 'slowDown') {
+      this.speedMultiplier *= rewardScreen.speedMultiplier;
+    } else {
+      this.hintCharges += rewardScreen.hintCharges;
+    }
+
+    track('reward_chosen', {
+      reward,
+      level: this.level,
+      phase: this.pendingPhase,
+    });
+
+    this.rewardMenu.hide();
+    this.state = 'playing';
+    this.enterPhase(this.pendingPhase);
+  }
+
+  /** Разовая подсказка: подсвечивает верный круг на пару секунд. */
+  private useHint(): void {
+    if (this.state !== 'playing' || this.inputLocked || this.hintCharges <= 0) return;
+
+    const correct = this.candidates.find((candidate) => candidate.correct);
+    if (!correct) return;
+
+    this.hintCharges -= 1;
+    this.updateHintPrompt();
+    this.clearHint();
+
+    const { hintColor, hintDurationMs } = this.gameConfig.rewardScreen;
+    const ring = this.add
+      .circle(correct.shape.x, correct.shape.y, correct.shape.radius + 12)
+      .setStrokeStyle(4, hintColor, 1)
+      .setDepth(4);
+
+    this.hintTarget = correct;
+    this.hintRing = ring;
+
+    this.tweens.add({
+      targets: ring,
+      scale: 1.12,
+      alpha: 0.5,
+      duration: 480,
+      yoyo: true,
+      repeat: -1,
+      ease: 'Sine.easeInOut',
+    });
+
+    this.time.delayedCall(hintDurationMs, () => {
+      if (this.hintRing === ring) this.clearHint();
+    });
+  }
+
+  private clearHint(): void {
+    if (this.hintRing) {
+      this.tweens.killTweensOf(this.hintRing);
+      this.hintRing.destroy();
+      this.hintRing = null;
+    }
+    this.hintTarget = null;
+  }
+
+  private updateHintPrompt(): void {
+    const hasHint = this.hintCharges > 0;
+    this.hintPrompt
+      .setText(`${this.gameConfig.rewardScreen.hintPrompt} (${this.hintCharges})`)
+      .setVisible(hasHint && this.state === 'playing');
   }
 
   /** Промах: красная вспышка, тряска камеры, минус жизнь и блокировка ввода. */
@@ -705,8 +842,17 @@ export class GameScene extends Phaser.Scene {
     this.hearts.setLives(Math.max(0, this.lives), animateLoss);
   }
 
+  // Ряд сердец растёт вправо, чтобы бонусные попытки не наезжали на подпись «Попытки:».
+  private updateHeartsPosition(): void {
+    const { hud, levelText } = this.gameConfig;
+    const livesCenterX = this.scale.width - levelText.x - hud.livesPillWidth / 2;
+    this.hearts.x = livesCenterX + hud.heartsOffsetX + (this.bonusLives * hud.heartsSpacing) / 2;
+  }
+
   private finish(outcome: 'won' | 'lost', title: string, message: string, color: string): void {
     this.stopRoundTimer();
+    this.clearHint();
+    this.hintPrompt.setVisible(false);
     this.state = outcome;
     this.lastResult = outcome === 'won' ? 'win' : 'lose';
     this.lastLevel = this.level;

@@ -4,6 +4,8 @@ export interface HeartsOptions {
   max: number;
   size: number;
   spacing: number;
+  // Внутренний отступ текста: не даёт обрезать верх глифа Material Icons.
+  padding: number;
   filledColor: string;
   emptyColor: string;
   iconFontFamily: string;
@@ -18,22 +20,40 @@ export class HeartsDisplay extends Phaser.GameObjects.Container {
     super(scene, x, y);
     this.options = options;
 
-    const totalWidth = (options.max - 1) * options.spacing;
-    for (let i = 0; i < options.max; i += 1) {
-      const heart = scene.add
+    this.setMax(options.max);
+    this.setLives(options.max);
+    scene.add.existing(this);
+  }
+
+  /** Добавляет или убирает сердца, когда наградой выдаётся бонусная попытка. */
+  setMax(max: number): void {
+    while (this.hearts.length < max) {
+      const padding = this.options.padding;
+      const heart = this.scene.add
         .text(0, 0, 'favorite', {
-          fontFamily: options.iconFontFamily,
-          fontSize: `${options.size}px`,
-          color: options.filledColor,
+          fontFamily: this.options.iconFontFamily,
+          fontSize: `${this.options.size}px`,
+          color: this.options.filledColor,
         })
-        .setOrigin(0.5);
-      heart.x = i * options.spacing - totalWidth / 2;
+        .setOrigin(0.5, 0.5)
+        .setPadding(padding, padding, padding, padding);
       this.hearts.push(heart);
       this.add(heart);
     }
 
-    this.setLives(options.max);
-    scene.add.existing(this);
+    while (this.hearts.length > max) {
+      this.hearts.pop()?.destroy();
+    }
+
+    this.options.max = max;
+    this.layout();
+  }
+
+  private layout(): void {
+    const totalWidth = (this.hearts.length - 1) * this.options.spacing;
+    this.hearts.forEach((heart, index) => {
+      heart.x = index * this.options.spacing - totalWidth / 2;
+    });
   }
 
   /** animateLoss подсвечивает именно потерянное сердце. */
