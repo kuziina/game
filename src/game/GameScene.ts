@@ -49,6 +49,10 @@ export class GameScene extends Phaser.Scene {
   private pauseMenu!: PauseMenu;
   private rewardMenu!: RewardMenu;
   private hintPrompt!: Phaser.GameObjects.Text;
+  // Подсказка под эталоном: на ступени «2 из N» показывает, сколько кругов найдено.
+  private hintText!: Phaser.GameObjects.Text;
+  // Сколько верных кругов уже найдено в текущем раунде.
+  private correctFound = 0;
   private audio!: GameAudio;
 
   // Накопленные награды, выбранные между ступенями сложности.
@@ -129,7 +133,7 @@ export class GameScene extends Phaser.Scene {
       .setDepth(2)
       .setStrokeStyle(target.strokeWidth, target.strokeColor, target.strokeAlpha);
 
-    this.add
+    this.hintText = this.add
       .text(width / 2, hint.y, hint.text, {
         fontFamily,
         fontSize: hint.fontSize,
@@ -286,6 +290,7 @@ export class GameScene extends Phaser.Scene {
 
     this.level = 1;
     this.hitsInLevel = 0;
+    this.correctFound = 0;
     this.lives = this.getPhase().lives;
     // Награды действуют в рамках одной попытки и сбрасываются при рестарте.
     this.bonusLives = 0;
@@ -343,6 +348,7 @@ export class GameScene extends Phaser.Scene {
   private startRound(): void {
     this.state = 'playing';
     this.clearHint();
+    this.correctFound = 0;
 
     for (const candidate of this.candidates) {
       candidate.destroy();
@@ -354,6 +360,8 @@ export class GameScene extends Phaser.Scene {
     const playfield = this.getPlayfield();
     const radius = candidateRadius * phase.radiusMultiplier;
     const count = phase.candidateCount;
+    const correctCount = this.getCorrectCount();
+    this.hintText.setText(phase.hintText ?? this.gameConfig.hint.text);
     this.updateHud();
     this.updateLivesText();
     this.updateHintPrompt();
@@ -369,7 +377,7 @@ export class GameScene extends Phaser.Scene {
     const hover = { scale: feedback.hoverScale, durationMs: feedback.hoverTweenMs };
 
     for (let i = 0; i < count; i += 1) {
-      const correct = i === 0;
+      const correct = i < correctCount;
       const color = correct ? base : shiftHsl(base, delta);
 
       const candidate = new Candidate(
@@ -507,6 +515,16 @@ export class GameScene extends Phaser.Scene {
     return this.getPhase().playfield ?? this.gameConfig.playfield;
   }
 
+  // Сколько верных кругов нужно найти в раунде текущей ступени.
+  private getCorrectCount(): number {
+    return this.getPhase().correctCount ?? 1;
+  }
+
+  // На ступени «2 из N»: сколько верных кругов уже найдено в текущем раунде.
+  private updateRoundHint(correctCount: number): void {
+    this.hintText.setText(`Найден ${this.correctFound} из ${correctCount}`);
+  }
+
   private getPhaseNumber(): number {
     return this.getPhaseIndex() + 1;
   }
@@ -550,23 +568,36 @@ export class GameScene extends Phaser.Scene {
 
     // Верный круг найден — подсветка подсказки больше не нужна.
     this.clearHint();
-    this.hitsInLevel += 1;
+    this.correctFound += 1;
+    const correctCount = this.getCorrectCount();
+    // На ступени «2 из N» раунд закрыт только после последнего верного круга.
+    const roundComplete = this.correctFound >= correctCount;
 
     track('attempt_win', {
       level: this.level,
       phase: this.getPhaseNumber(),
       lives_left: this.lives,
       hits: this.hitsInLevel,
+      correct: this.correctFound,
+      correct_total: correctCount,
     });
+
+    this.audio.play('correct');
+    candidate.playCorrect(feedback.correctTweenMs);
+
+    if (!roundComplete) {
+      // Раунд продолжается: таймер идёт, игрок ищет оставшиеся верные круги.
+      this.updateRoundHint(correctCount);
+      return;
+    }
 
     this.inputLocked = true;
     // Раунд закрыт — таймер больше не должен отнимать попытку.
     this.stopRoundTimer();
-    this.audio.play('correct');
-    candidate.playCorrect(feedback.correctTweenMs);
 
     this.time.delayedCall(feedback.correctTweenMs + feedback.correctDelayMs, () => {
       this.inputLocked = false;
+      this.hitsInLevel += 1;
 
       // Серия не набрана — тот же уровень, новый набор цветов.
       if (this.hitsInLevel < this.getPhase().hitsPerLevel) {
@@ -638,7 +669,10 @@ export class GameScene extends Phaser.Scene {
   private useHint(): void {
     if (this.state !== 'playing' || this.inputLocked || this.hintCharges <= 0) return;
 
-    const correct = this.candidates.find((candidate) => candidate.correct);
+    // На ступени «2 из N» подсказываем только ещё не найденный круг.
+    const correct = this.candidates.find(
+      (candidate) => candidate.correct && candidate.shape.input?.enabled,
+    );
     if (!correct) return;
 
     this.hintCharges -= 1;
