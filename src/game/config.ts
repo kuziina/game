@@ -237,6 +237,9 @@ export interface GameConfig {
     subtitleColor: string;
     rules: string;
     rulesY: number;
+    // Размеры панели под текст правил.
+    rulesPanelWidth: number;
+    rulesPanelHeight: number;
     rulesFontSize: string;
     rulesColor: string;
     buttonText: string;
@@ -590,19 +593,22 @@ export function createGame(parent: string): Phaser.Game {
     },
     startScreen: {
       title: 'НАЙДИ ОТТЕНОК',
-      titleY: 150,
+      titleY: 130,
       titleFontSize: '60px',
       titleColor: '#ffffff',
       subtitle: 'Мини-игра на внимательность',
-      subtitleY: 212,
+      subtitleY: 200,
       subtitleFontSize: '22px',
       subtitleColor: '#cbd5e1',
-      rules: 'Найди круг, совпадающий по цвету с эталоном.\n15 уровней и 3 ступени сложности: от 3 до 5 попаданий.\nОттенки всё ближе, круги всё быстрее.\nСо 2-й сложности включается таймер на раунд.\nОшибок всего 3 на одну сложность.',
-      rulesY: 330,
-      rulesFontSize: '19px',
+      rules: 'Найди круг, совпадающий по цвету с эталоном.\n15 уровней и 3 ступени: от 3 до 5 попаданий подряд.\nСо 2-й ступени каждый раунд ограничен таймером.\nПромах или таймер отнимают попытку — их 3 на ступень.\nНаграда за ступень: +жизнь, замедление или подсказка (H).',
+      // Панель отцентрована между подзаголовком и кнопкой: отступы сверху и снизу равны.
+      rulesY: 340,
+      rulesPanelWidth: 640,
+      rulesPanelHeight: 200,
+      rulesFontSize: '20px',
       rulesColor: '#a5b4fc',
       buttonText: 'ИГРАТЬ',
-      buttonY: 468,
+      buttonY: 500,
       buttonFontSize: '26px',
       buttonColor: '#ffffff',
       buttonWidth: 240,
