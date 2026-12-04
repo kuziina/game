@@ -2,6 +2,7 @@ import { gsap } from 'gsap';
 import Phaser from 'phaser';
 import type { GameConfig } from './config';
 import { getGameAudio, type GameAudio } from './utils/audio';
+import { getPlayerId, track } from './utils/analytics';
 import { PrimaryButton } from './ui/PrimaryButton';
 import { addBackdrop, addFloatingOrbs, addPanel } from './ui/visuals';
 
@@ -49,13 +50,20 @@ export class MenuScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(2);
 
-    const rulesPanel = addPanel(this, width / 2, startScreen.rulesY, 640, 168, {
-      color: theme.panel,
-      alpha: theme.panelAlpha,
-      radius: theme.panelRadius,
-      strokeColor: theme.panelStroke,
-      strokeAlpha: theme.panelStrokeAlpha,
-    }).setDepth(1);
+    const rulesPanel = addPanel(
+      this,
+      width / 2,
+      startScreen.rulesY,
+      startScreen.rulesPanelWidth,
+      startScreen.rulesPanelHeight,
+      {
+        color: theme.panel,
+        alpha: theme.panelAlpha,
+        radius: theme.panelRadius,
+        strokeColor: theme.panelStroke,
+        strokeAlpha: theme.panelStrokeAlpha,
+      },
+    ).setDepth(1);
 
     const rules = this.add
       .text(width / 2, startScreen.rulesY, startScreen.rules, {
@@ -63,7 +71,7 @@ export class MenuScene extends Phaser.Scene {
         fontSize: startScreen.rulesFontSize,
         color: startScreen.rulesColor,
         align: 'center',
-        lineSpacing: 12,
+        lineSpacing: 10,
       })
       .setOrigin(0.5)
       .setDepth(2);
@@ -129,6 +137,7 @@ export class MenuScene extends Phaser.Scene {
   private startGame(): void {
     if (this.starting) return;
     this.starting = true;
+    track('game_start', { player_id: getPlayerId() });
     this.audio.unlock();
     this.audio.play('start');
     this.scene.start('GameScene');
