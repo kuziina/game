@@ -20,19 +20,172 @@ export interface ThemeConfig {
   heartEmpty: string;
 }
 
+// Верхняя панель: сложность, уровень, серия и попытки.
+export interface HudConfig {
+  offsetY: number;
+  pillHeight: number;
+  levelPillWidth: number;
+  livesPillWidth: number;
+  panelAlpha: number;
+  panelRadius: number;
+  panelStrokeAlpha: number;
+  levelTextOffsetX: number;
+  // Верхняя строка — ступень сложности.
+  difficultyFontSize: string;
+  difficultyColor: string;
+  difficultyLetterSpacing: number;
+  difficultyOffsetY: number;
+  // Нижняя строка — номер уровня в ступени и всего уровней в ней.
+  levelFontSize: string;
+  levelRowOffsetY: number;
+  levelTotalFontSize: string;
+  levelTotalColor: string;
+  levelTotalGap: number;
+  // Полоса таймера раунда по нижнему краю экрана (видна только на этапах с лимитом времени).
+  timerBarMarginX: number;
+  timerBarBottomOffsetY: number;
+  timerBarHeight: number;
+  // Скругление концов полосы.
+  timerBarRadius: number;
+  timerBarTrackColor: number;
+  timerBarTrackAlpha: number;
+  timerBarFillColor: number;
+  timerBarDangerColor: number;
+  // Доля оставшегося времени, ниже которой полоса краснеет.
+  timerBarDangerThreshold: number;
+  // Крупный обратный отсчёт последних трёх секунд.
+  timerCountdownFontSize: string;
+  timerCountdownColor: string;
+  timerCountdownOffsetY: number;
+  // Точки серии попаданий, выровненные по правому краю плашки.
+  seriesPipRadius: number;
+  seriesPipSpacing: number;
+  seriesPipColor: number;
+  seriesPipEmptyAlpha: number;
+  seriesPipRightOffsetX: number;
+  livesLabelText: string;
+  livesLabelOffsetX: number;
+  livesLabelFontSize: string;
+  heartsOffsetX: number;
+  heartsOffsetY: number;
+  heartsSize: number;
+  heartsSpacing: number;
+  // Внутренний отступ иконки сердца: защищает верх глифа от обрезки.
+  heartsPadding: number;
+}
+
+// Баннер смены ступени сложности.
+export interface PhaseBannerConfig {
+  fontSize: string;
+  color: string;
+  shadowOffsetY: number;
+  shadowColor: string;
+  shadowBlur: number;
+  initialScale: number;
+  scaleInDurationMs: number;
+  fadeDelayMs: number;
+  fadeDurationMs: number;
+  fadeOffsetY: number;
+}
+
+// Награда, которую игрок выбирает при переходе на следующую ступень сложности.
+export type RewardId = 'extraLife' | 'slowDown' | 'hint';
+
+export interface RewardOptionConfig {
+  id: RewardId;
+  // Иконка Material Icons вместо длинного описания.
+  icon: string;
+  title: string;
+  // Цвет карточки: награды визуально различаются.
+  color: number;
+  hoverColor: number;
+}
+
+// Экран выбора награды между ступенями сложности.
+export interface RewardScreenConfig {
+  title: string;
+  subtitle: string;
+  panelWidth: number;
+  panelHeight: number;
+  // Иконка-трофей над заголовком.
+  headerIcon: string;
+  headerIconFontSize: string;
+  headerIconOffsetY: number;
+  titleOffsetY: number;
+  titleFontSize: string;
+  subtitleOffsetY: number;
+  subtitleFontSize: string;
+  cardsOffsetY: number;
+  cardWidth: number;
+  cardHeight: number;
+  cardGap: number;
+  cardRadius: number;
+  // Иконка награды на карточке.
+  iconFontSize: string;
+  iconOffsetY: number;
+  // Поправка под метрики Material Icons: глиф смещён относительно центра текстового блока.
+  iconTextOffsetY: number;
+  // Внутренний отступ текста: не даёт обрезать верх глифа по границам канваса.
+  iconTextPadding: number;
+  cardTitleFontSize: string;
+  cardTitleOffsetY: number;
+  // Эффекты наград: сколько даёт каждая.
+  extraLives: number;
+  speedMultiplier: number;
+  hintCharges: number;
+  // Длительность подсветки верного круга и её цвет.
+  hintDurationMs: number;
+  hintColor: number;
+  // Подпись в HUD, пока у игрока есть неиспользованная подсказка.
+  hintPrompt: string;
+  options: RewardOptionConfig[];
+}
+
+// Ступень сложности: отрезок уровней со своими правилами и давлением.
+export interface PhaseConfig {
+  // Название ступени: показывается в HUD и баннере смены этапа.
+  name: string;
+  startLevel: number;
+  endLevel: number;
+  // Границы арены этой ступени. Не заданы — используется общее поле игры.
+  playfield?: { left: number; right: number; top: number; bottom: number };
+  // Сколько попаданий подряд нужно, чтобы закрыть уровень (серия раундов).
+  hitsPerLevel: number;
+  candidateCount: number;
+  radiusMultiplier: number;
+  // Скорость кругов в начале и в конце фазы, px/с.
+  speedFrom: number;
+  speedTo: number;
+  // Отличие оттенка в начале и в конце фазы: меньше — сложнее.
+  deltaFrom: number;
+  deltaTo: number;
+  // Попытки восстанавливаются при входе в фазу.
+  lives: number;
+  // Лимит времени на один раунд, мс. Не задан — раунд без таймера (этап освоения).
+  roundTimeLimitMs?: number;
+  // Сколько верных кругов нужно найти в одном раунде. Не задано — один.
+  correctCount?: number;
+  // Текст подсказки под эталоном для этой ступени. Не задан — общий hint.text.
+  hintText?: string;
+}
+
+// Длительности и амплитуды анимаций сцены.
+export interface AnimationsConfig {
+  glowPulseScale: number;
+  glowPulseDurationMs: number;
+  candidateFadeInDurationMs: number;
+  candidateFadeInStaggerMs: number;
+  heartsPulseScale: number;
+  heartsPulseDurationMs: number;
+}
+
 export interface GameConfig {
   // Геймплей
-  totalLevels: number;
-  candidateCount: number;
+  // Радиус круга-кандидата до применения множителя фазы.
   candidateRadius: number;
-  baseSpeed: number;
-  speedPerLevel: number;
-  maxDelta: number;
-  minDelta: number;
   playfield: { left: number; right: number; top: number; bottom: number };
-
-  // Попытки
-  maxWrongAttempts: number;
+  // Фазы идут по порядку: totalLevels — endLevel последней фазы.
+  phases: PhaseConfig[];
 
   // Фидбек на действия игрока
   feedback: {
@@ -50,28 +203,37 @@ export interface GameConfig {
   // Звуковые эффекты
   audio: AudioConfig;
 
-  // Фазы
-  phase2Trigger: 'level' | 'time';
-  phase2Level: number;
-  phase2Time: number;
-  phase2SpeedMultiplier: number;
-  phase2RadiusMultiplier: number;
-  phase2ExtraCandidates: number;
-
   // Интерфейс
   theme: ThemeConfig;
   fontFamily: string;
   iconFontFamily: string;
-  title: { text: string; y: number; fontSize: string; color: string };
+  title: {
+    text: string;
+    y: number;
+    fontSize: string;
+    color: string;
+    shadowOffsetX: number;
+    shadowOffsetY: number;
+    shadowColor: string;
+    shadowBlur: number;
+  };
   target: {
     y: number;
     radius: number;
     color: number;
     panelWidth: number;
     panelHeight: number;
+    panelOffsetY: number;
+    strokeWidth: number;
+    strokeColor: number;
+    strokeAlpha: number;
   };
   hint: { text: string; y: number; fontSize: string; color: string };
   levelText: { x: number; y: number; fontSize: string; color: string };
+  hud: HudConfig;
+  phaseBanner: PhaseBannerConfig;
+  rewardScreen: RewardScreenConfig;
+  animations: AnimationsConfig;
   startScreen: {
     title: string;
     titleY: number;
@@ -83,6 +245,9 @@ export interface GameConfig {
     subtitleColor: string;
     rules: string;
     rulesY: number;
+    // Размеры панели под текст правил.
+    rulesPanelWidth: number;
+    rulesPanelHeight: number;
     rulesFontSize: string;
     rulesColor: string;
     buttonText: string;
@@ -144,19 +309,65 @@ export interface GameConfig {
 export function createGame(parent: string): Phaser.Game {
   const gameConfig: GameConfig = {
     // Геймплей
-    totalLevels: 10,
-    candidateCount: 4,
     candidateRadius: 35,
-    baseSpeed: 85,
-    speedPerLevel: 15,
-    maxDelta: 0.2,
-    minDelta: 0.05,
     // Границы поля — край круга: центры двигаются в пределах top/radius … bottom/radius.
     // top ниже панели эталона (её низ = target.y + 10 + panelHeight / 2), bottom — над полосой фазы.
-    playfield: { left: 45, right: 915, top: 244, bottom: 592 },
+    playfield: { left: 45, right: 915, top: 244, bottom: 622 },
 
-    // Попытки
-    maxWrongAttempts: 3,
+    // Ступени сложности: 1 — освоение цикла, 2 — давление, 3 — комбинация знакомого.
+    phases: [
+      {
+        name: 'РАЗОГРЕВ',
+        startLevel: 1,
+        endLevel: 5,
+        hitsPerLevel: 3,
+        candidateCount: 4,
+        radiusMultiplier: 1,
+        speedFrom: 85,
+        speedTo: 105,
+        deltaFrom: 0.3,
+        deltaTo: 0.16,
+        lives: 3,
+      },
+      {
+        name: 'ДАВЛЕНИЕ',
+        startLevel: 6,
+        endLevel: 10,
+        hitsPerLevel: 4,
+        candidateCount: 6,
+        // Арена сужается: кругам теснее, перепроверять оттенки дольше.
+        playfield: { left: 70, right: 890, top: 250, bottom: 610 },
+        // Круги остаются крупными: мельчают заметно слабее, чем в первой версии.
+        radiusMultiplier: 0.95,
+        speedFrom: 105,
+        speedTo: 130,
+        deltaFrom: 0.14,
+        deltaTo: 0.09,
+        lives: 3,
+        // Новое давление: раунд нужно закрыть за 12 секунд.
+        roundTimeLimitMs: 12000,
+      },
+      {
+        name: 'ХАОС',
+        startLevel: 11,
+        endLevel: 15,
+        hitsPerLevel: 5,
+        candidateCount: 7,
+        // Новое на ступени: в раунде два верных круга, найти нужно оба.
+        correctCount: 2,
+        hintText: 'Найди 2 круга, совпадающих с эталоном',
+        // Поздняя ступень: самая узкая арена, кандидаты почти касаются друг друга.
+        playfield: { left: 110, right: 850, top: 262, bottom: 596 },
+        radiusMultiplier: 0.9,
+        speedFrom: 135,
+        speedTo: 160,
+        deltaFrom: 0.08,
+        deltaTo: 0.055,
+        lives: 3,
+        // Поздняя ступень: времени меньше, оттенки ближе.
+        roundTimeLimitMs: 9000,
+      },
+    ],
 
     // Фидбек на действия игрока
     feedback: {
@@ -225,15 +436,6 @@ export function createGame(parent: string): Phaser.Game {
       },
     },
 
-    // Фазы
-    // 'level' — фаза 2 начинается с уровня phase2Level, 'time' — через phase2Time секунд.
-    phase2Trigger: 'level',
-    phase2Level: 5,
-    phase2Time: 30,
-    phase2SpeedMultiplier: 1.2,
-    phase2RadiusMultiplier: 0.8,
-    phase2ExtraCandidates: 2,
-
     // Интерфейс
     theme: {
       backgroundTop: 0x1e1b4b,
@@ -258,15 +460,23 @@ export function createGame(parent: string): Phaser.Game {
       y: 34,
       fontSize: '30px',
       color: '#ffffff',
+      shadowOffsetX: 0,
+      shadowOffsetY: 6,
+      shadowColor: '#312e81',
+      shadowBlur: 18,
     },
     target: {
       y: 140,
       radius: 46,
       color: 0xffffff,
-      // Размеры панели вокруг эталона: блок растёт от центра y + 10.
-      // Верх панели = y + 10 - panelHeight / 2, низ = y + 10 + panelHeight / 2.
+      // Размеры панели вокруг эталона: блок растёт от центра y + panelOffsetY.
+      // Верх панели = y + panelOffsetY - panelHeight / 2, низ = y + panelOffsetY + panelHeight / 2.
       panelWidth: 570,
       panelHeight: 168,
+      panelOffsetY: 10,
+      strokeWidth: 3,
+      strokeColor: 0xffffff,
+      strokeAlpha: 0.35,
     },
     hint: {
       text: 'Кликни по кругу, который совпадает с эталоном',
@@ -280,21 +490,143 @@ export function createGame(parent: string): Phaser.Game {
       fontSize: '20px',
       color: '#f1f5f9',
     },
+    hud: {
+      offsetY: 10,
+      // Выше обычной плашки: две строки текста.
+      pillHeight: 56,
+      levelPillWidth: 230,
+      livesPillWidth: 200,
+      panelAlpha: 0.55,
+      panelRadius: 22,
+      panelStrokeAlpha: 0.2,
+      levelTextOffsetX: 18,
+      difficultyFontSize: '12px',
+      difficultyColor: '#a5b4fc',
+      difficultyLetterSpacing: 1.5,
+      difficultyOffsetY: -11,
+      levelFontSize: '18px',
+      levelRowOffsetY: 9,
+      levelTotalFontSize: '14px',
+      levelTotalColor: '#94a3b8',
+      levelTotalGap: 5,
+      timerBarMarginX: 60,
+      timerBarBottomOffsetY: 10,
+      timerBarHeight: 8,
+      timerBarRadius: 4,
+      timerBarTrackColor: 0x94a3b8,
+      timerBarTrackAlpha: 0.18,
+      timerBarFillColor: 0x818cf8,
+      timerBarDangerColor: 0xef4444,
+      timerBarDangerThreshold: 0.3,
+      timerCountdownFontSize: '96px',
+      timerCountdownColor: '#ff0000',
+      timerCountdownOffsetY: 320,
+      seriesPipRadius: 4,
+      seriesPipSpacing: 12,
+      seriesPipColor: 0x818cf8,
+      seriesPipEmptyAlpha: 0.32,
+      seriesPipRightOffsetX: 16,
+      livesLabelText: 'Попытки:',
+      livesLabelOffsetX: 18,
+      livesLabelFontSize: '18px',
+      // Ряд сердец растёт вправо: место под бонусные попытки уже учтено.
+      heartsOffsetX: 34,
+      heartsOffsetY: 3,
+      heartsSize: 20,
+      heartsSpacing: 18,
+      heartsPadding: 6,
+    },
+    phaseBanner: {
+      fontSize: '48px',
+      color: '#fbbf24',
+      shadowOffsetY: 6,
+      shadowColor: '#7c2d12',
+      shadowBlur: 20,
+      initialScale: 0.8,
+      scaleInDurationMs: 320,
+      fadeDelayMs: 900,
+      fadeDurationMs: 1200,
+      fadeOffsetY: 40,
+    },
+    rewardScreen: {
+      title: 'СТУПЕНЬ ПРОЙДЕНА',
+      subtitle: 'Выбери награду',
+      panelWidth: 700,
+      panelHeight: 330,
+      headerIcon: 'emoji_events',
+      headerIconFontSize: '34px',
+      headerIconOffsetY: -138,
+      titleOffsetY: -96,
+      titleFontSize: '32px',
+      subtitleOffsetY: -60,
+      subtitleFontSize: '16px',
+      cardsOffsetY: 48,
+      cardWidth: 180,
+      cardHeight: 168,
+      cardGap: 26,
+      cardRadius: 20,
+      iconFontSize: '50px',
+      iconOffsetY: -20,
+      iconTextOffsetY: 0,
+      iconTextPadding: 8,
+      cardTitleFontSize: '18px',
+      cardTitleOffsetY: 50,
+      extraLives: 1,
+      speedMultiplier: 0.9,
+      hintCharges: 1,
+      hintDurationMs: 2500,
+      hintColor: 0xfbbf24,
+      hintPrompt: 'H — подсказка',
+      options: [
+        {
+          id: 'extraLife',
+          icon: 'favorite',
+          title: '+1 попытка',
+          color: 0xf43f5e,
+          hoverColor: 0xfb7185,
+        },
+        {
+          id: 'slowDown',
+          icon: 'speed',
+          title: '−10% скорость',
+          color: 0x06b6d4,
+          hoverColor: 0x22d3ee,
+        },
+        {
+          id: 'hint',
+          icon: 'lightbulb',
+          title: 'Подсказка',
+          color: 0xf59e0b,
+          hoverColor: 0xfbbf24,
+        },
+      ],
+    },
+    animations: {
+      glowPulseScale: 1.1,
+      glowPulseDurationMs: 2400,
+      candidateFadeInDurationMs: 220,
+      candidateFadeInStaggerMs: 45,
+      heartsPulseScale: 1.15,
+      heartsPulseDurationMs: 250,
+    },
     startScreen: {
       title: 'НАЙДИ ОТТЕНОК',
-      titleY: 150,
+      titleY: 130,
       titleFontSize: '60px',
       titleColor: '#ffffff',
       subtitle: 'Мини-игра на внимательность',
-      subtitleY: 212,
+      subtitleY: 190,
       subtitleFontSize: '22px',
       subtitleColor: '#cbd5e1',
-      rules: 'Найди круг, совпадающий по цвету с эталоном.\n10 уровней: оттенки всё ближе, круги всё быстрее.\nОшибка отнимает попытку — их всего 3.',
+      rules: 'Найди круг, совпадающий по цвету с эталоном.\n15 уровней и 3 ступени: от 3 до 5 попаданий подряд.\nСо 2-й ступени каждый раунд ограничен таймером.\nНа 3-й ступени в раунде нужно найти 2 верных круга.\nПромах или таймер отнимают попытку — их 3 на ступень.\nНаграда за ступень: +жизнь, замедление или подсказка (H).',
+      // Панель отцентрована между подзаголовком и кнопкой: отступы сверху и снизу равны.
       rulesY: 330,
-      rulesFontSize: '19px',
+      rulesPanelWidth: 640,
+      rulesPanelHeight: 230,
+      rulesFontSize: '20px',
       rulesColor: '#a5b4fc',
       buttonText: 'ИГРАТЬ',
-      buttonY: 468,
+      buttonY: 500,
       buttonFontSize: '26px',
       buttonColor: '#ffffff',
       buttonWidth: 240,

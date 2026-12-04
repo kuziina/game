@@ -64,7 +64,7 @@ export class PrimaryButton extends Phaser.GameObjects.Container {
       scale: hovered ? 1.04 : 1,
       duration: 0.18,
       ease: 'power2.out',
-      overwrite: true,
+      overwrite: 'auto',
     });
   }
 

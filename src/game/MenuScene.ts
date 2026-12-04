@@ -49,13 +49,20 @@ export class MenuScene extends Phaser.Scene {
       .setOrigin(0.5)
       .setDepth(2);
 
-    const rulesPanel = addPanel(this, width / 2, startScreen.rulesY, 640, 168, {
-      color: theme.panel,
-      alpha: theme.panelAlpha,
-      radius: theme.panelRadius,
-      strokeColor: theme.panelStroke,
-      strokeAlpha: theme.panelStrokeAlpha,
-    }).setDepth(1);
+    const rulesPanel = addPanel(
+      this,
+      width / 2,
+      startScreen.rulesY,
+      startScreen.rulesPanelWidth,
+      startScreen.rulesPanelHeight,
+      {
+        color: theme.panel,
+        alpha: theme.panelAlpha,
+        radius: theme.panelRadius,
+        strokeColor: theme.panelStroke,
+        strokeAlpha: theme.panelStrokeAlpha,
+      },
+    ).setDepth(1);
 
     const rules = this.add
       .text(width / 2, startScreen.rulesY, startScreen.rules, {
@@ -63,7 +70,7 @@ export class MenuScene extends Phaser.Scene {
         fontSize: startScreen.rulesFontSize,
         color: startScreen.rulesColor,
         align: 'center',
-        lineSpacing: 12,
+        lineSpacing: 10,
       })
       .setOrigin(0.5)
       .setDepth(2);

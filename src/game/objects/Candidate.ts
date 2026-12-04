@@ -76,6 +76,7 @@ export class Candidate {
     this.shape.setScale(1);
     this.shape.setAlpha(1);
     this.shape.setFillStyle(color);
+    this.shape.setStrokeStyle(2, 0xffffff, 0.16);
 
     this.scene.time.delayedCall(durationMs, () => {
       if (this.shape.active) {
