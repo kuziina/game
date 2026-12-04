@@ -2,6 +2,7 @@ import { gsap } from 'gsap';
 import Phaser from 'phaser';
 import type { GameConfig } from './config';
 import { getGameAudio, type GameAudio } from './utils/audio';
+import { getPlayerId, track } from './utils/analytics';
 import { PrimaryButton } from './ui/PrimaryButton';
 import { addBackdrop, addFloatingOrbs, addPanel } from './ui/visuals';
 
@@ -136,6 +137,7 @@ export class MenuScene extends Phaser.Scene {
   private startGame(): void {
     if (this.starting) return;
     this.starting = true;
+    track('game_start', { player_id: getPlayerId() });
     this.audio.unlock();
     this.audio.play('start');
     this.scene.start('GameScene');
