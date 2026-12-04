@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { GameScene } from './GameScene';
 import { MenuScene } from './MenuScene';
 import type { AudioConfig } from './utils/audio';
+import { usePortraitLayout } from './utils/device';
 
 export interface ThemeConfig {
   backgroundTop: number;
@@ -88,6 +89,20 @@ export interface PhaseBannerConfig {
   fadeOffsetY: number;
 }
 
+// Экранные кнопки для сенсорных устройств: пауза и подсказка в нижних углах.
+export interface TouchControlsConfig {
+  buttonSize: number;
+  buttonMargin: number;
+  buttonColor: number;
+  buttonHoverColor: number;
+  buttonStrokeColor: number;
+  buttonStrokeAlpha: number;
+  iconColor: string;
+  iconFontSize: string;
+  pauseIcon: string;
+  hintIcon: string;
+}
+
 // Награда, которую игрок выбирает при переходе на следующую ступень сложности.
 export type RewardId = 'extraLife' | 'slowDown' | 'hint';
 
@@ -138,6 +153,8 @@ export interface RewardScreenConfig {
   hintColor: number;
   // Подпись в HUD, пока у игрока есть неиспользованная подсказка.
   hintPrompt: string;
+  // Подпись для сенсорных устройств: подсказка выдаётся кнопкой, а не клавишей.
+  touchHintPrompt: string;
   options: RewardOptionConfig[];
 }
 
@@ -232,6 +249,7 @@ export interface GameConfig {
   levelText: { x: number; y: number; fontSize: string; color: string };
   hud: HudConfig;
   phaseBanner: PhaseBannerConfig;
+  touchControls: TouchControlsConfig;
   rewardScreen: RewardScreenConfig;
   animations: AnimationsConfig;
   startScreen: {
@@ -250,6 +268,8 @@ export interface GameConfig {
     rulesPanelHeight: number;
     rulesFontSize: string;
     rulesColor: string;
+    // Межстрочный интервал текста правил.
+    rulesLineSpacing: number;
     buttonText: string;
     buttonY: number;
     buttonFontSize: string;
@@ -304,6 +324,58 @@ export interface GameConfig {
     winColor: string;
     loseColor: string;
   };
+}
+
+// Размеры игрового окна: горизонтальное для настольных устройств и
+// вертикальное для телефонов.
+const LANDSCAPE_SIZE = { width: 960, height: 640 };
+const PORTRAIT_SIZE = { width: 720, height: 1280 };
+
+// Портретная раскладка: поле вытянуто вниз, шапка и эталон сверху,
+// таймер и экранные кнопки — снизу. Значения рассчитаны под окно 720×1280.
+function applyPortraitLayout(gameConfig: GameConfig): void {
+  // Отступ сверху для плашек уровня и попыток: они не должны прилипать к краю.
+  gameConfig.levelText.y = 30;
+
+  // Заголовок — отдельной строкой под плашками, чтобы не наезжал на них.
+  gameConfig.title.y = 120;
+
+  // Крупный эталон с подсказкой под заголовком.
+  gameConfig.target.y = 230;
+  gameConfig.target.radius = 56;
+  gameConfig.target.panelWidth = 600;
+  gameConfig.hint.y = 302;
+
+  // Круги крупнее: по ним проще попадать пальцем.
+  gameConfig.candidateRadius = 48;
+
+  // Игровое поле: от эталона до нижних экранных кнопок, с запасом снизу.
+  gameConfig.playfield = { left: 40, right: 680, top: 348, bottom: 1190 };
+  gameConfig.phases[1].playfield = { left: 70, right: 650, top: 358, bottom: 1170 };
+  gameConfig.phases[2].playfield = { left: 110, right: 610, top: 372, bottom: 1150 };
+
+  gameConfig.hud.timerCountdownOffsetY = 640;
+
+  // Экранные кнопки у самого низа: освобождают место для кругов сверху от них.
+  gameConfig.touchControls.buttonMargin = 24;
+
+  gameConfig.rewardScreen.panelWidth = 660;
+
+  gameConfig.startScreen.titleY = 300;
+  gameConfig.startScreen.subtitleY = 360;
+  gameConfig.startScreen.rules =
+    'Найди круг того же цвета, что и эталон.\n' +
+    '15 уровней, 3 ступени, 3–5 попаданий.\n' +
+    'Со 2-й ступени включается таймер раунда.\n' +
+    'На 3-й ступени в раунде два верных круга.\n' +
+    'Промах или таймер отнимают попытку (их 3).';
+  gameConfig.startScreen.rulesFontSize = '24px';
+  gameConfig.startScreen.rulesLineSpacing = 18;
+  gameConfig.startScreen.rulesPanelWidth = 580;
+  gameConfig.startScreen.rulesPanelHeight = 300;
+  gameConfig.startScreen.rulesY = 620;
+  gameConfig.startScreen.buttonY = 890;
+  gameConfig.startScreen.hintY = 990;
 }
 
 export function createGame(parent: string): Phaser.Game {
@@ -548,6 +620,18 @@ export function createGame(parent: string): Phaser.Game {
       fadeDurationMs: 1200,
       fadeOffsetY: 40,
     },
+    touchControls: {
+      buttonSize: 56,
+      buttonMargin: 22,
+      buttonColor: 0x1e293b,
+      buttonHoverColor: 0x334155,
+      buttonStrokeColor: 0x94a3b8,
+      buttonStrokeAlpha: 0.3,
+      iconColor: '#e2e8f0',
+      iconFontSize: '28px',
+      pauseIcon: 'pause',
+      hintIcon: 'lightbulb',
+    },
     rewardScreen: {
       title: 'СТУПЕНЬ ПРОЙДЕНА',
       subtitle: 'Выбери награду',
@@ -577,6 +661,7 @@ export function createGame(parent: string): Phaser.Game {
       hintDurationMs: 2500,
       hintColor: 0xfbbf24,
       hintPrompt: 'H — подсказка',
+      touchHintPrompt: 'Подсказка',
       options: [
         {
           id: 'extraLife',
@@ -625,6 +710,7 @@ export function createGame(parent: string): Phaser.Game {
       rulesPanelHeight: 230,
       rulesFontSize: '20px',
       rulesColor: '#a5b4fc',
+      rulesLineSpacing: 10,
       buttonText: 'ИГРАТЬ',
       buttonY: 500,
       buttonFontSize: '26px',
@@ -652,7 +738,7 @@ export function createGame(parent: string): Phaser.Game {
       hintColor: '#cbd5e1',
       panel: {
         width: 440,
-        height: 320,
+        height: 400,
         color: 0x1e293b,
         alpha: 0.95,
         radius: 20,
@@ -684,11 +770,18 @@ export function createGame(parent: string): Phaser.Game {
     },
   };
 
+  // На телефонах интерфейс вертикальный: включаем портретную раскладку.
+  const portrait = usePortraitLayout();
+  if (portrait) {
+    applyPortraitLayout(gameConfig);
+  }
+  const { width, height } = portrait ? PORTRAIT_SIZE : LANDSCAPE_SIZE;
+
   const config: Phaser.Types.Core.GameConfig = {
     type: Phaser.AUTO,
     parent,
-    width: 960,
-    height: 640,
+    width,
+    height,
     backgroundColor: '#0f172a',
     scene: [new MenuScene(gameConfig), new GameScene(gameConfig)],
     scale: {

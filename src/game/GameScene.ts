@@ -4,11 +4,13 @@ import { randomHsl, hslToColor, shiftHsl } from './utils/color';
 import { getGameAudio, type GameAudio } from './utils/audio';
 import { Candidate } from './objects/Candidate';
 import { createAttemptId, getPlayerId, track } from './utils/analytics';
+import { isTouchDevice } from './utils/device';
 import { PauseMenu } from './ui/PauseMenu';
 import { ResultMenu } from './ui/ResultMenu';
 import { RewardMenu } from './ui/RewardMenu';
 import { addBackdrop, addGlow, addPanel } from './ui/visuals';
 import { HeartsDisplay } from './ui/HeartsDisplay';
+import { IconButton } from './ui/IconButton';
 
 type GameState = 'menu' | 'playing' | 'paused' | 'reward' | 'won' | 'lost';
 
@@ -54,6 +56,10 @@ export class GameScene extends Phaser.Scene {
   // Сколько верных кругов уже найдено в текущем раунде.
   private correctFound = 0;
   private audio!: GameAudio;
+  // Сенсорное устройство: на нём показываем экранные кнопки паузы и подсказки.
+  private touch = false;
+  private pauseButton?: IconButton;
+  private hintButton?: IconButton;
 
   // Накопленные награды, выбранные между ступенями сложности.
   private bonusLives = 0;
@@ -72,6 +78,7 @@ export class GameScene extends Phaser.Scene {
 
   create(): void {
     this.audio = getGameAudio(this.gameConfig.audio);
+    this.touch = isTouchDevice();
     this.resetState();
     this.firstClickSent = false;
     this.playerId = getPlayerId();
@@ -264,7 +271,12 @@ export class GameScene extends Phaser.Scene {
 
     this.rewardMenu = new RewardMenu(this, this.gameConfig, (reward) => this.applyReward(reward));
 
-    this.pauseMenu = new PauseMenu(this, this.gameConfig, () => this.scene.start('MenuScene'));
+    this.pauseMenu = new PauseMenu(
+      this,
+      this.gameConfig,
+      () => this.togglePause(),
+      () => this.scene.start('MenuScene'),
+    );
 
     this.input.keyboard?.on('keydown-ESC', () => this.togglePause());
     this.input.keyboard?.on('keydown-M', () => this.audio.toggleMute());
@@ -275,9 +287,61 @@ export class GameScene extends Phaser.Scene {
     this.input.once('pointerdown', () => this.startAudio());
     this.input.keyboard?.once('keydown', () => this.startAudio());
 
+    if (this.touch) {
+      this.createTouchControls();
+    }
+
     this.startRound();
     // В начале попытки игрок тоже видит номер и название первого этапа.
     this.showPhaseBanner(1);
+  }
+
+  /** Экранные кнопки паузы и подсказки для сенсорных устройств. */
+  private createTouchControls(): void {
+    const { width, height } = this.scale;
+    const { touchControls, iconFontFamily } = this.gameConfig;
+    const centerY = height - touchControls.buttonMargin - touchControls.buttonSize / 2;
+    const buttonStyle = {
+      iconFontFamily,
+      iconFontSize: touchControls.iconFontSize,
+      iconColor: touchControls.iconColor,
+      size: touchControls.buttonSize,
+      color: touchControls.buttonColor,
+      hoverColor: touchControls.buttonHoverColor,
+      strokeColor: touchControls.buttonStrokeColor,
+      strokeAlpha: touchControls.buttonStrokeAlpha,
+      audio: this.audio,
+    };
+
+    this.pauseButton = new IconButton(
+      this,
+      width - touchControls.buttonMargin - touchControls.buttonSize / 2,
+      centerY,
+      { ...buttonStyle, icon: touchControls.pauseIcon, onClick: () => this.togglePause() },
+    ).setDepth(4);
+
+    this.hintButton = new IconButton(
+      this,
+      touchControls.buttonMargin + touchControls.buttonSize / 2,
+      centerY,
+      { ...buttonStyle, icon: touchControls.hintIcon, onClick: () => this.useHint() },
+    ).setDepth(4);
+
+    this.updateTouchControls();
+  }
+
+  /** Показывает экранные кнопки только во время активного раунда. */
+  private updateTouchControls(): void {
+    const playing = this.state === 'playing';
+    if (this.pauseButton) {
+      this.pauseButton.setVisible(playing);
+      this.pauseButton.setInputEnabled(playing);
+    }
+    if (this.hintButton) {
+      const showHint = playing && this.hintCharges > 0;
+      this.hintButton.setVisible(showHint);
+      this.hintButton.setInputEnabled(showHint);
+    }
   }
 
   private resetState(): void {
@@ -640,6 +704,7 @@ export class GameScene extends Phaser.Scene {
     this.setCandidatesInputEnabled(false);
     this.hintPrompt.setVisible(false);
     this.rewardMenu.show();
+    this.updateTouchControls();
   }
 
   /** Применение выбранной награды и переход в следующую ступень. */
@@ -714,9 +779,13 @@ export class GameScene extends Phaser.Scene {
 
   private updateHintPrompt(): void {
     const hasHint = this.hintCharges > 0;
+    const prompt = this.touch
+      ? this.gameConfig.rewardScreen.touchHintPrompt
+      : this.gameConfig.rewardScreen.hintPrompt;
     this.hintPrompt
-      .setText(`${this.gameConfig.rewardScreen.hintPrompt} (${this.hintCharges})`)
+      .setText(`${prompt} (${this.hintCharges})`)
       .setVisible(hasHint && this.state === 'playing');
+    this.updateTouchControls();
   }
 
   /** Промах: красная вспышка, тряска камеры, минус жизнь и блокировка ввода. */
@@ -863,12 +932,14 @@ export class GameScene extends Phaser.Scene {
       // Круги не должны реагировать на курсор под оверлеем паузы.
       this.setCandidatesInputEnabled(false);
       this.pauseMenu.show();
+      this.updateTouchControls();
     } else if (this.state === 'paused') {
       this.audio.play('resume');
       this.state = 'playing';
       this.time.paused = false;
       this.setCandidatesInputEnabled(true);
       this.pauseMenu.hide();
+      this.updateTouchControls();
     }
   }
 
@@ -898,6 +969,7 @@ export class GameScene extends Phaser.Scene {
     this.clearHint();
     this.hintPrompt.setVisible(false);
     this.state = outcome;
+    this.updateTouchControls();
     this.lastResult = outcome === 'won' ? 'win' : 'lose';
     this.lastLevel = this.level;
     this.audio.play(outcome === 'won' ? 'win' : 'lose');

@@ -14,12 +14,10 @@ export interface PrimaryButtonOptions {
   textColor: string;
   icon?: string;
   iconFontFamily?: string;
-  /** Звук интерфейса: наведение и нажатие озвучиваются автоматически. */
   audio?: GameAudio;
   onClick: () => void;
 }
 
-/** Кнопка с закруглением, тенью, иконкой и анимацией наведения через GSAP. */
 export class PrimaryButton extends Phaser.GameObjects.Container {
   private readonly background: Phaser.GameObjects.Graphics;
   private readonly options: PrimaryButtonOptions;
@@ -50,6 +48,7 @@ export class PrimaryButton extends Phaser.GameObjects.Container {
     hitZone.on('pointerover', () => this.setHovered(true));
     hitZone.on('pointerout', () => this.setHovered(false));
     hitZone.on('pointerdown', () => this.press());
+    hitZone.on('pointerup', () => this.options.onClick());
 
     this.add([this.background, label, hitZone]);
     this.setSize(options.width, options.height);
@@ -76,7 +75,6 @@ export class PrimaryButton extends Phaser.GameObjects.Container {
       yoyo: true,
       repeat: 1,
       ease: 'power1.inOut',
-      onComplete: () => this.options.onClick(),
     });
   }
 

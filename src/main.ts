@@ -2,8 +2,14 @@ import '@fontsource-variable/manrope';
 import '@fontsource/material-icons';
 import './style.css';
 import { createGame } from './game/config';
+import { usePortraitLayout } from './game/utils/device';
 
 async function bootstrap(): Promise<void> {
+  // Портретное окно: для телефонов включаем вертикальную раскладку.
+  if (usePortraitLayout()) {
+    document.documentElement.classList.add('touch-portrait');
+  }
+
   // Phaser рисует текст на canvas, поэтому ждём загрузку шрифтов:
   // иначе первый экран отрисуется системным шрифтом, а иконки — текстом.
   try {

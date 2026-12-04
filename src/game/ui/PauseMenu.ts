@@ -2,6 +2,8 @@ import { gsap } from 'gsap';
 import Phaser from 'phaser';
 import type { GameConfig } from '../config';
 import { getGameAudio } from '../utils/audio';
+import { isTouchDevice } from '../utils/device';
+import { IconButton } from './IconButton';
 import { PrimaryButton } from './PrimaryButton';
 import { addPanel } from './visuals';
 
@@ -9,7 +11,12 @@ export class PauseMenu extends Phaser.GameObjects.Container {
   private readonly titleText: Phaser.GameObjects.Text;
   private readonly hintText: Phaser.GameObjects.Text;
 
-  constructor(scene: Phaser.Scene, gameConfig: GameConfig, onMenu: () => void) {
+  constructor(
+    scene: Phaser.Scene,
+    gameConfig: GameConfig,
+    onResume: () => void,
+    onMenu: () => void,
+  ) {
     super(scene, 0, 0);
 
     const { width, height } = scene.scale;
@@ -28,17 +35,11 @@ export class PauseMenu extends Phaser.GameObjects.Container {
       strokeWidth: pauseScreen.panel.strokeWidth,
     });
 
-    // Готовая иконка паузы из Material Icons.
-    const icon = scene.add
-      .text(width / 2, height / 2 - 120, 'pause', {
-        fontFamily: iconFontFamily,
-        fontSize: '48px',
-        color: theme.accentText,
-      })
-      .setOrigin(0.5);
+    const touch = isTouchDevice();
+    const centerY = height / 2;
 
     this.titleText = scene.add
-      .text(width / 2, height / 2 - 64, pauseScreen.title, {
+      .text(width / 2, touch ? centerY - 68 : centerY - 104, pauseScreen.title, {
         fontFamily,
         fontSize: pauseScreen.titleFontSize,
         color: pauseScreen.titleColor,
@@ -47,7 +48,7 @@ export class PauseMenu extends Phaser.GameObjects.Container {
       .setOrigin(0.5);
 
     this.hintText = scene.add
-      .text(width / 2, height / 2 + 10, pauseScreen.hint, {
+      .text(width / 2, centerY - 30, touch ? '' : pauseScreen.hint, {
         fontFamily,
         fontSize: pauseScreen.hintFontSize,
         color: pauseScreen.hintColor,
@@ -57,7 +58,25 @@ export class PauseMenu extends Phaser.GameObjects.Container {
       .setOrigin(0.5);
 
     const audio = getGameAudio(gameConfig.audio);
-    const menuButton = new PrimaryButton(scene, width / 2, height / 2 + 100, {
+
+    // На телефоне нет клавиши ESC — возврат в игру отдельной кнопкой.
+    const resumeButton = new PrimaryButton(scene, width / 2, touch ? centerY + 12 : centerY + 44, {
+      label: 'Продолжить',
+      fontFamily,
+      fontSize: '18px',
+      width: 200,
+      height: 48,
+      radius: 24,
+      color: theme.accent,
+      hoverColor: theme.accentHover,
+      textColor: '#ffffff',
+      icon: 'play_arrow',
+      iconFontFamily,
+      audio,
+      onClick: onResume,
+    });
+
+    const menuButton = new PrimaryButton(scene, width / 2, touch ? centerY + 76 : centerY + 108, {
       label: 'В меню',
       fontFamily,
       fontSize: '18px',
@@ -73,7 +92,29 @@ export class PauseMenu extends Phaser.GameObjects.Container {
       onClick: onMenu,
     });
 
-    this.add([panel, icon, this.titleText, this.hintText, menuButton]);
+    // На телефоне нет клавиши M — переключатель звука вынесен в кнопку.
+    const { touchControls } = gameConfig;
+    let muteButton: IconButton;
+    muteButton = new IconButton(
+      scene,
+      width / 2 + pauseScreen.panel.width / 2 - 36,
+      height / 2 - pauseScreen.panel.height / 2 + 36,
+      {
+        icon: audio.isMuted ? 'volume_off' : 'volume_up',
+        iconFontFamily,
+        iconFontSize: '24px',
+        iconColor: theme.accentText,
+        size: 44,
+        color: 0x1e293b,
+        hoverColor: 0x334155,
+        strokeColor: theme.panelStroke,
+        strokeAlpha: touchControls.buttonStrokeAlpha,
+        audio,
+        onClick: () => muteButton.setIcon(audio.toggleMute() ? 'volume_off' : 'volume_up'),
+      },
+    );
+
+    this.add([panel, this.titleText, this.hintText, resumeButton, menuButton, muteButton]);
 
     this.setDepth(5);
     this.setVisible(false);

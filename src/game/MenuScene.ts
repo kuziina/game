@@ -3,6 +3,7 @@ import Phaser from 'phaser';
 import type { GameConfig } from './config';
 import { getGameAudio, type GameAudio } from './utils/audio';
 import { getPlayerId, track } from './utils/analytics';
+import { isTouchDevice } from './utils/device';
 import { PrimaryButton } from './ui/PrimaryButton';
 import { addBackdrop, addFloatingOrbs, addPanel } from './ui/visuals';
 
@@ -22,6 +23,7 @@ export class MenuScene extends Phaser.Scene {
 
     const { width, height } = this.scale;
     const { fontFamily, startScreen, theme, iconFontFamily } = this.gameConfig;
+    const touch = isTouchDevice();
 
     addBackdrop(this, width, height, {
       top: theme.backgroundTop,
@@ -71,7 +73,7 @@ export class MenuScene extends Phaser.Scene {
         fontSize: startScreen.rulesFontSize,
         color: startScreen.rulesColor,
         align: 'center',
-        lineSpacing: 10,
+        lineSpacing: startScreen.rulesLineSpacing,
       })
       .setOrigin(0.5)
       .setDepth(2);
@@ -92,14 +94,16 @@ export class MenuScene extends Phaser.Scene {
       onClick: () => this.startGame(),
     }).setDepth(3);
 
-    this.add
-      .text(width / 2, startScreen.hintY, startScreen.hint, {
-        fontFamily,
-        fontSize: startScreen.hintFontSize,
-        color: startScreen.hintColor,
-      })
-      .setOrigin(0.5)
-      .setDepth(2);
+    if (!touch) {
+      this.add
+        .text(width / 2, startScreen.hintY, startScreen.hint, {
+          fontFamily,
+          fontSize: startScreen.hintFontSize,
+          color: startScreen.hintColor,
+        })
+        .setOrigin(0.5)
+        .setDepth(2);
+    }
 
     // Появление экрана каскадом: так интерфейс «оживает» без лишнего кода.
     gsap.from([title, subtitle], {

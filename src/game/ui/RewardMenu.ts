@@ -147,8 +147,12 @@ export class RewardMenu extends Phaser.GameObjects.Container {
         repeat: 1,
         ease: 'power1.inOut',
         overwrite: true,
-        onComplete: onSelect,
       });
+    });
+
+    hitZone.on('pointerup', () => {
+      if (this.resolved) return;
+      onSelect();
     });
 
     card.add([background, icon, title, hitZone]);
