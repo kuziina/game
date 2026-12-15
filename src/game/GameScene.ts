@@ -294,6 +294,11 @@ export class GameScene extends Phaser.Scene {
     this.startRound();
     // В начале попытки игрок тоже видит номер и название первого этапа.
     this.showPhaseBanner(1);
+    track('phase_start', {
+      attempt_id: this.attemptId,
+      phase: 1,
+      level: this.level,
+    });
   }
 
   /** Экранные кнопки паузы и подсказки для сенсорных устройств. */
